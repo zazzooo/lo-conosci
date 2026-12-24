@@ -75,11 +75,10 @@ La chiave in `config.js` è **pubblica per design**: tutta la sicurezza sta nell
 
 ### Anti-spam
 
-Un nuovo visitatore riceve l'identità anonima solo dopo un captcha **invisibile**
-([Cloudflare Turnstile](https://www.cloudflare.com/products/turnstile/)): di norma non vede nulla,
-e solo se Cloudflare ha dubbi gli compare un controllo da cliccare. La verifica avviene una volta
-per browser; voti e proposte poi usano la sessione già ottenuta. Supabase limita inoltre le
-nuove identità anonime per indirizzo IP e ogni utente può fare al massimo 20 proposte al giorno.
+Supabase limita le nuove identità anonime per indirizzo IP e ogni utente può fare al massimo
+20 proposte al giorno. Il codice per un captcha **invisibile**
+([Cloudflare Turnstile](https://www.cloudflare.com/products/turnstile/)) è già pronto ma spento:
+si attiva impostando `TURNSTILE_SITE_KEY` in `config.js` (vedi roadmap).
 
 ### Moderazione
 
@@ -130,7 +129,7 @@ order by i.title, s.pct_known desc;
 
 ## Prossimi passi
 
-- [x] Captcha invisibile (Cloudflare Turnstile) contro lo spam
+- [ ] Attivare il captcha invisibile (Cloudflare Turnstile): codice pronto, servono la site key in `config.js` e la secret key su Supabase
 - [ ] Pagina statistiche per regione ed età
 - [ ] Altri paesi oltre all'Italia (la colonna `country` è già pronta)
 - [ ] Riconoscimento dello stesso soggetto in foto diverse (embedding + `pgvector`)
