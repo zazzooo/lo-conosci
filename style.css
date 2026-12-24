@@ -133,6 +133,14 @@ h1 {
 .arcade-btn { --c: var(--red); --c-light: var(--red-light); --c-dark: var(--red-dark); }
 .arcade-btn[data-tab="vota"]    { --c: var(--green); --c-light: var(--green-light); --c-dark: var(--green-dark); }
 .arcade-btn[data-tab="proponi"] { --c: #fff; --c-light: #fff; --c-dark: #a9ac9c; }
+.arcade-btn-help { --c: #2a2f2b; --c-light: #4a524c; --c-dark: #000; }
+.arcade-btn-help i {
+  width: 40px !important; height: 40px !important; margin-top: 6px;
+  display: grid !important; place-items: center;
+  font-style: normal; font-family: var(--f-arcade); font-size: 14px; color: #fff;
+  background: var(--c) !important;   /* niente riflesso: il "?" deve leggersi */
+}
+.arcade-btn-help:hover i, .arcade-btn-help[aria-selected="true"] i { background: var(--c-light) !important; }
 .arcade-btn i {
   display: block; width: 52px; height: 52px; border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #ffffffb0 0 14%, transparent 15%), var(--c);
@@ -368,6 +376,21 @@ textarea { resize: vertical; }
 .board .bar { height: 10px; padding: 1px; border-width: 1px; }
 .board .pct { font-family: var(--f-arcade); font-size: 14px; }
 
+/* Pagina "Perché" */
+.about { max-width: 760px; margin: 0 auto; padding: 30px 34px 34px; }
+.about h2 {
+  font-family: var(--f-arcade); font-weight: 400; font-size: 16px; line-height: 1.6;
+  margin: 0 0 20px; text-transform: uppercase; color: var(--red); text-shadow: 3px 3px 0 var(--green-dark);
+}
+.about p { margin: 0 0 16px; font-size: 23px; line-height: 1.35; color: #e6ebe7; }
+.about strong { color: #fff; font-weight: 400; background: var(--green-dark); padding: 0 4px; }
+.about em { font-style: normal; color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.about .about-end {
+  font-family: var(--f-arcade); font-size: 13px; text-transform: uppercase; text-align: center;
+  margin: 26px 0 8px; animation: blink 1.2s steps(1) infinite;
+}
+.about .row { margin-top: 18px; }
+
 /* Dialog */
 dialog { color: var(--ink); border: 0; padding: 0; width: min(92vw, 480px); }
 dialog::backdrop { background: #0f1a12cc; }
@@ -445,11 +468,18 @@ dialog::backdrop { background: #0f1a12cc; }
   .bezel { margin-top: 8px; padding: 8px; border-width: 4px; border-radius: 10px 10px 0 0; }
   .crt { border-radius: 12px / 14px; }
   main { padding: 12px 10px 20px; }
-  .controls { padding: 10px 8px 12px; border-width: 4px; gap: 18px; }
+  .controls { padding: 10px 6px 12px; border-width: 4px; gap: 10px; }
+  .buttons { gap: 10px; }
+  .arcade-btn-help i { width: 32px !important; height: 32px !important; font-size: 11px; }
+  .about { padding: 22px 18px 26px; }
+  .about p { font-size: 20px; }
   .joystick { display: none; }
   .boot-r { display: none; }
-  .arcade-btn i { width: 42px; height: 42px; }
-  .arcade-btn, .coin { font-size: 8px; }
+  .arcade-btn i { width: 38px; height: 38px; }
+  .arcade-btn, .coin { font-size: 7px; letter-spacing: 0; min-width: 0; }
+  .arcade-btn span, .coin span { padding: 3px 4px; }
+  .controls, .buttons { justify-content: space-evenly; }
+  .buttons { flex: 1; gap: 4px; }
   .coin .slot { width: 32px; height: 42px; }
 }
 @media (max-width: 480px) {
