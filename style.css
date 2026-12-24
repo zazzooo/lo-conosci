@@ -353,6 +353,7 @@ textarea { resize: vertical; }
   font-family: var(--f-arcade); font-size: 16px; letter-spacing: .1em; margin: 6px 0 18px;
   color: var(--red); text-shadow: 3px 3px 0 var(--green-dark);
 }
+#classifica:has(input[value=cloud]:checked)::before { content: 'COSA CONOSCE L\'ITALIA'; }
 .filters { display: flex; gap: 10px; overflow-x: auto; padding: 4px 4px 12px; }
 .filters button { white-space: nowrap; font-size: 9px; padding: 9px 10px; }
 .filters button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
@@ -375,6 +376,25 @@ textarea { resize: vertical; }
 .board .tags { margin: 0; }
 .board .bar { height: 10px; padding: 1px; border-width: 1px; }
 .board .pct { font-family: var(--f-arcade); font-size: 14px; }
+
+/* Word cloud */
+.board-mode { max-width: 520px; margin: 0 auto 16px; }
+.cloud-region { display: flex; align-items: center; gap: 12px; color: var(--dim); text-transform: uppercase; font-size: 18px; }
+.cloud-region select { flex: 1; max-width: 320px; }
+.cloud-note { color: var(--dim); font-size: 19px; margin: 10px 0 4px; }
+.cloud-note .link { font-size: 19px; }
+.cloud { position: relative; width: 100%; margin: 14px 0; min-height: 0; }
+.cloud-word {
+  all: unset; position: absolute; cursor: pointer; white-space: nowrap; line-height: .9;
+  font-family: var(--f-text); text-transform: uppercase;
+  animation: word-in .35s steps(4) both;
+}
+.cloud-word:hover, .cloud-word:focus-visible { background: var(--ink); color: var(--bg) !important; outline: none; }
+.w-hi  { color: #fff; }
+.w-mid { color: #3ec46d; }
+.w-lo  { color: #ff5a64; }
+@keyframes word-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+.cloud-legend { color: var(--dim); font-size: 17px; text-align: center; margin: 6px 0 0; }
 
 /* Pagina "Perché" */
 .about { max-width: 760px; margin: 0 auto; padding: 30px 34px 34px; }

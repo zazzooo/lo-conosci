@@ -600,7 +600,10 @@ function resetForm() {
 let boardCat = '';
 let boardTag = '';
 
-async function loadBoard() {
+let boardMode = 'list';
+function loadBoard() { return boardMode === 'cloud' ? loadCloud() : loadList(); }
+
+async function loadList() {
   let q = sb.from('item_stats')
     .select('id, title, category, media_type, image_path, youtube_id, tags, votes, avg_10, pct_known, rank_score')
     .gt('votes', 0)
@@ -632,6 +635,121 @@ async function loadBoard() {
       el('span', { class: 'pct' }, `${pct}%`)));
   }
 }
+
+document.querySelectorAll('input[name=board-mode]').forEach((r) =>
+  r.addEventListener('change', () => {
+    boardMode = r.value;
+    $('board-list').hidden = boardMode !== 'list';
+    $('cloud-view').hidden = boardMode !== 'cloud';
+    loadBoard();
+  }));
+
+// ---------- Word cloud ----------
+let cloudWords = [];
+let cloudRegionsLoaded = false;
+
+async function loadCloud() {
+  const sel = $('cloud-region');
+  if (!cloudRegionsLoaded) {
+    const { data } = await sb.from('regions').select('code, name').order('name');
+    for (const r of data || []) sel.append(el('option', { value: r.code }, r.name));
+    cloudRegionsLoaded = true;
+  }
+  const region = sel.value;
+  const regionName = sel.selectedOptions[0]?.textContent;
+  const note = $('cloud-note');
+  let words = [];
+  try {
+    if (!region) {
+      const { data, error } = await sb.from('item_stats').select('id, title, votes, pct_known')
+        .gt('votes', 0).order('votes', { ascending: false }).limit(80);
+      if (error) throw error;
+      words = data.map((d) => ({ id: d.id, title: d.title, votes: d.votes,
+        known: Math.round(((d.pct_known ?? 0) * d.votes) / 100) }));
+      note.replaceChildren(words.length
+        ? `${words.length} proposte votate in tutta Italia.`
+        : 'Ancora nessun voto: inizia tu!');
+    } else {
+      const [cloud, rv] = await Promise.all([
+        sb.from('item_cloud_by_region').select('item_id, title, votes, known')
+          .eq('region_code', region).order('votes', { ascending: false }).limit(80),
+        sb.from('region_voters').select('voters').eq('region_code', region).maybeSingle(),
+      ]);
+      if (cloud.error) throw cloud.error;
+      words = cloud.data.map((d) => ({ id: d.item_id, title: d.title, votes: d.votes, known: d.known }));
+      const voters = rv.data?.voters ?? 0;
+      const who = `${voters} person${voters === 1 ? 'a' : 'e'}`;
+      note.replaceChildren(words.length
+        ? `Hanno votato ${who} da ${regionName}.`
+        : `Da ${regionName} hanno votato ${who} con la regione nel profilo. ` +
+          'Una proposta compare quando almeno 5 persone della regione l\'hanno votata. ',
+        !words.length && !hasProfile
+          ? el('button', { class: 'link', onclick: openProfile }, 'Indica la tua regione') : null);
+    }
+  } catch (e) {
+    console.error(e);
+    note.replaceChildren('Word cloud non disponibile per ora. Riprova tra poco.');
+    words = [];
+  }
+  cloudWords = words;
+  await document.fonts.ready;
+  renderCloud();
+}
+$('cloud-region').addEventListener('change', loadCloud);
+
+// Disposizione a spirale: le parole più pesanti al centro, nessuna sovrapposizione.
+function renderCloud() {
+  const box = $('cloud');
+  box.replaceChildren();
+  box.style.height = '0';
+  const W = box.clientWidth;
+  if (!cloudWords.length || !W) return;
+  // stima prudente: con pochi voti il peso tende al 50% (Laplace)
+  const items = cloudWords.map((w) => ({ ...w, weight: (w.known + 1) / (w.votes + 2), pct: w.known / w.votes }))
+    .sort((a, b) => b.weight - a.weight || b.votes - a.votes);
+  const wMin = Math.min(...items.map((i) => i.weight));
+  const wMax = Math.max(...items.map((i) => i.weight));
+  const fMin = W < 500 ? 16 : 18;
+  const fMax = Math.max(30, Math.min(60, W / 13));
+  const placed = [];
+  const PAD = 6;
+  items.forEach((it, idx) => {
+    const t = wMax > wMin ? (it.weight - wMin) / (wMax - wMin) : 1;
+    let f = Math.round(fMin + (fMax - fMin) * t ** 1.6); // più contrasto tra grandi e piccole
+    const tier = it.pct >= 0.7 ? 'w-hi' : it.pct >= 0.4 ? 'w-mid' : 'w-lo';
+    const b = el('button', {
+      class: `cloud-word ${tier}`,
+      title: `${it.title}: lo conosce il ${Math.round(it.pct * 100)}% su ${it.votes} vot${it.votes === 1 ? 'o' : 'i'}`,
+      onclick: () => openItem(it.id),
+    }, it.title);
+    b.style.fontSize = `${f}px`;
+    b.style.animationDelay = `${Math.min(idx, 30) * 25}ms`;
+    box.append(b);
+    let w = b.offsetWidth;
+    if (w > W) { f = Math.floor((f * W) / w) - 1; b.style.fontSize = `${f}px`; w = b.offsetWidth; }
+    const h = b.offsetHeight;
+    for (let s = 0; s < 8000; s++) {
+      const a = s * 0.25;
+      const r = 1.6 * a;
+      const x = W / 2 + r * Math.cos(a) - w / 2;
+      const y = 0.45 * r * Math.sin(a) - h / 2;
+      if (x < 0 || x + w > W) continue;
+      if (placed.some((p) => x < p.x + p.w + PAD && x + w + PAD > p.x && y < p.y + p.h + PAD && y + h + PAD > p.y)) continue;
+      placed.push({ x, y, w, h, b });
+      return;
+    }
+    b.remove(); // nessun posto (non dovrebbe succedere)
+  });
+  const top = Math.min(...placed.map((p) => p.y));
+  const bottom = Math.max(...placed.map((p) => p.y + p.h));
+  for (const p of placed) { p.b.style.left = `${p.x}px`; p.b.style.top = `${p.y - top}px`; }
+  box.style.height = `${bottom - top}px`;
+}
+let cloudW = 0;
+new ResizeObserver(debounce(() => {
+  const w = $('cloud').clientWidth;
+  if (w && w !== cloudW && !$('cloud-view').hidden) { cloudW = w; renderCloud(); }
+}, 150)).observe($('cloud'));
 
 $('filters').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-cat]');

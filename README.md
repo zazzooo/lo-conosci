@@ -17,7 +17,7 @@ della cultura pop condivisa del Paese.
 |---|---|
 | 🟢 **Vota** | Ti appare una foto o un video. Rispondi "Quanto lo conosci?" da 1 (*mai visto*) a 5 (*benissimo*) e scopri subito che percentuale di italiani lo conosce. |
 | ⚪ **Proponi** | Carichi una foto o incolli un link YouTube, scrivi cos'è, aggiungi una descrizione e fino a 5 tag. Se esiste già, il gioco ti porta a votare l'originale. |
-| 🔴 **Classifica** | La *HIGH SCORES* di ciò che conoscono tutti, filtrabile per categoria o per tag. |
+| 🔴 **Classifica** | La *HIGH SCORES* di ciò che conoscono tutti, filtrabile per categoria o per tag, oppure la **word cloud**: tutta Italia o regione per regione. |
 | ❔ **Perché** | Il motivo del progetto: cosa ci tiene insieme in una società divisa in bolle. |
 | 🪙 **Profilo** | Facoltativo e anonimo: anno di nascita, regione, genere. Serve a scoprire *chi* conosce *cosa* (es. "i meme del 2010 li conoscono solo gli under 30"). |
 
@@ -71,7 +71,8 @@ La chiave in `config.js` è **pubblica per design**: tutta la sicurezza sta nell
 
 - Nessun nome, email o account: solo un ID anonimo per browser.
 - Il profilo è facoltativo; le statistiche per regione ed età (`item_stats_by_region`,
-  `item_stats_by_age`) mostrano solo gruppi con **almeno 10 votanti**.
+  `item_stats_by_age`) mostrano solo gruppi con **almeno 10 votanti**; la word cloud
+  per regione (`item_cloud_by_region`) mostra una proposta da **almeno 5 votanti** della regione.
 - I video sono incorporati con `youtube-nocookie.com`.
 
 ### Anti-spam
@@ -131,7 +132,7 @@ order by i.title, s.pct_known desc;
 ## Prossimi passi
 
 - [ ] Attivare il captcha invisibile (Cloudflare Turnstile): codice pronto, servono la site key in `config.js` e la secret key su Supabase
-- [ ] Risultati aperti a tutti: word cloud di ciò che conoscono gli italiani, divisa per regione
+- [x] Word cloud di ciò che conoscono gli italiani, anche regione per regione
 - [ ] Pagina statistiche per regione ed età
 - [ ] Altri paesi oltre all'Italia (la colonna `country` è già pronta)
 - [ ] Riconoscimento dello stesso soggetto in foto diverse (embedding + `pgvector`)

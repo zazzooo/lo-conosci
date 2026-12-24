@@ -280,6 +280,30 @@ having count(*) >= 10;
 grant select on public.item_stats, public.item_stats_by_region, public.item_stats_by_age
   to anon, authenticated;
 
+-- Word cloud per regione: soglia più bassa (5) delle statistiche dettagliate (10).
+-- Espone solo conteggi aggregati per proposta e regione, mai i singoli voti.
+drop view if exists public.item_cloud_by_region;
+create view public.item_cloud_by_region as
+select v.item_id, i.title, p.region_code,
+  count(*)::int as votes,
+  (count(*) filter (where (v.score - 1)::numeric / (v.scale - 1) >= 0.75))::int as known
+from public.votes v
+join public.profiles p on p.user_id = v.voter_id and p.region_code is not null
+join public.items    i on i.id = v.item_id and i.approved and i.duplicate_of is null
+group by v.item_id, i.title, p.region_code
+having count(*) >= 5;
+
+-- Quante persone con regione nel profilo hanno votato (per dire "mancano voti")
+drop view if exists public.region_voters;
+create view public.region_voters as
+select p.region_code, count(distinct v.voter_id)::int as voters
+from public.profiles p
+join public.votes v on v.voter_id = p.user_id
+where p.region_code is not null
+group by p.region_code;
+
+grant select on public.item_cloud_by_region, public.region_voters to anon, authenticated;
+
 -- =====================================================================
 -- API (funzioni chiamate dal sito)
 -- =====================================================================

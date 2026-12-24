@@ -113,6 +113,11 @@
 
     <!-- CLASSIFICA -->
     <section id="classifica" class="panel" role="tabpanel" hidden>
+      <div class="seg board-mode">
+        <label><input type="radio" name="board-mode" value="list" checked> High scores</label>
+        <label><input type="radio" name="board-mode" value="cloud"> Word cloud</label>
+      </div>
+      <div id="board-list">
       <div class="filters" id="filters">
         <button data-cat="" aria-pressed="true">Tutto</button>
         <button data-cat="meme">Meme</button>
@@ -125,6 +130,21 @@
       </div>
       <p id="tag-filter" class="tag-filter" hidden></p>
       <ol id="board" class="board"></ol>
+      </div>
+      <div id="cloud-view" hidden>
+        <label class="cloud-region">Regione
+          <select id="cloud-region"><option value="">Tutta Italia</option></select>
+        </label>
+        <p id="cloud-note" class="cloud-note"></p>
+        <div id="cloud" class="cloud"></div>
+        <p class="cloud-legend">
+          Più grande = lo conoscono in più.
+          <span class="w-hi">Bianco</span> quasi tutti ·
+          <span class="w-mid">verde</span> tanti ·
+          <span class="w-lo">rosso</span> pochi.
+          Tocca una parola per votarla.
+        </p>
+      </div>
     </section>
     <!-- PERCHÉ -->
     <section id="perche" class="panel" role="tabpanel" hidden>
