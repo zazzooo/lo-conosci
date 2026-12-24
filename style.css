@@ -177,6 +177,10 @@ h1 {
 }
 .coin:hover .slot { background: #333; }
 
+/* Captcha: invisibile; se Cloudflare chiede un'interazione compare sopra la pulsantiera */
+.turnstile { position: fixed; left: 50%; bottom: 140px; transform: translateX(-50%); z-index: 100; }
+.turnstile:empty { display: none; }
+
 /* ---------- Dentro lo schermo ---------- */
 .px, .card, dialog, .similar, .status {
   background: var(--panel);

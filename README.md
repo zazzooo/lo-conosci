@@ -73,6 +73,14 @@ La chiave in `config.js` è **pubblica per design**: tutta la sicurezza sta nell
   `item_stats_by_age`) mostrano solo gruppi con **almeno 10 votanti**.
 - I video sono incorporati con `youtube-nocookie.com`.
 
+### Anti-spam
+
+Un nuovo visitatore riceve l'identità anonima solo dopo un captcha **invisibile**
+([Cloudflare Turnstile](https://www.cloudflare.com/products/turnstile/)): di norma non vede nulla,
+e solo se Cloudflare ha dubbi gli compare un controllo da cliccare. La verifica avviene una volta
+per browser; voti e proposte poi usano la sessione già ottenuta. Supabase limita inoltre le
+nuove identità anonime per indirizzo IP e ogni utente può fare al massimo 20 proposte al giorno.
+
 ### Moderazione
 
 Le proposte sono pubblicate subito. Con **3 segnalazioni** da utenti diversi vengono
@@ -101,6 +109,9 @@ python3 -m http.server 8000
 2. **SQL Editor** → incolla `supabase/schema.sql` → *Run* (si può rieseguire senza perdere dati).
 3. **Authentication → Sign In / Providers** → attiva *Allow anonymous sign-ins*.
 4. **Project Settings → API Keys** → copia URL e *Publishable key* in `config.js`.
+5. *(Anti-spam, facoltativo)* Crea un widget **Turnstile** su Cloudflare in modalità *Invisible*,
+   metti la **site key** in `config.js` (`TURNSTILE_SITE_KEY`), pubblica il sito e solo dopo
+   attiva **Authentication → Attack Protection → Captcha** su Supabase con la **secret key**.
 
 ### Amministrazione (dal SQL Editor)
 
@@ -119,7 +130,7 @@ order by i.title, s.pct_known desc;
 
 ## Prossimi passi
 
-- [ ] Captcha invisibile (Cloudflare Turnstile) contro lo spam
+- [x] Captcha invisibile (Cloudflare Turnstile) contro lo spam
 - [ ] Pagina statistiche per regione ed età
 - [ ] Altri paesi oltre all'Italia (la colonna `country` è già pronta)
 - [ ] Riconoscimento dello stesso soggetto in foto diverse (embedding + `pgvector`)

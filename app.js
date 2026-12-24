@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_KEY, TURNSTILE_SITE_KEY } from './config.js';
 
 // ===================================================================
 // Utilità
@@ -53,9 +53,41 @@ async function ensureUser() {
   if (user) return user;
   const { data: { session } } = await sb.auth.getSession();
   if (session) return (user = session.user);
-  const { data, error } = await sb.auth.signInAnonymously();
+  // Nuovo visitatore: captcha invisibile (solo qui, una volta per browser)
+  const captchaToken = await getCaptchaToken();
+  const { data, error } = await sb.auth.signInAnonymously(captchaToken ? { options: { captchaToken } } : undefined);
   if (error) throw error;
   return (user = data.user);
+}
+
+// Cloudflare Turnstile: invisibile, compare solo se Cloudflare ha dubbi sul visitatore
+let turnstileLoading = null;
+function loadTurnstile() {
+  turnstileLoading ??= new Promise((resolve, reject) => {
+    const sc = el('script', {
+      src: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit',
+      async: true, onload: resolve, onerror: () => reject(new Error('Turnstile non caricato')),
+    });
+    document.head.append(sc);
+  });
+  return turnstileLoading;
+}
+
+async function getCaptchaToken() {
+  if (!TURNSTILE_SITE_KEY) return null;   // captcha non ancora configurato
+  await loadTurnstile();
+  return new Promise((resolve, reject) => {
+    const box = $('turnstile');
+    box.replaceChildren();
+    window.turnstile.render(box, {
+      sitekey: TURNSTILE_SITE_KEY,
+      appearance: 'interaction-only',
+      language: 'it',
+      callback: (token) => { box.replaceChildren(); resolve(token); },
+      'error-callback': () => reject(new Error('Verifica anti-bot non riuscita: ricarica la pagina.')),
+      'timeout-callback': () => reject(new Error('Verifica anti-bot scaduta: ricarica la pagina.')),
+    });
+  });
 }
 
 // ===================================================================
@@ -622,5 +654,5 @@ try {
   await nextCard();
 } catch (e) {
   console.error(e);
-  setStatus('Impossibile collegarsi. Hai abilitato gli accessi anonimi su Supabase?', 'error');
+  setStatus(e.message?.includes('anti-bot') ? e.message : 'Impossibile collegarsi. Riprova tra poco.', 'error');
 }
