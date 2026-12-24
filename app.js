@@ -29,6 +29,7 @@ function setStatus(msg, kind = 'info') {
   s.hidden = !msg;
   s.textContent = msg || '';
   s.dataset.kind = kind;
+  if (msg) s.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); // visibile anche se lo schermo è scrollato
 }
 
 const debounce = (fn, ms) => {

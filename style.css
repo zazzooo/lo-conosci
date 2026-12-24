@@ -319,8 +319,9 @@ textarea { resize: vertical; }
 
 .drop {
   border: 2px dashed var(--ink); min-height: 180px; cursor: pointer; overflow: hidden;
-  display: grid !important; place-items: center; position: relative;
+  display: grid; place-items: center; position: relative;
 }
+.form > .drop[hidden] { display: none !important; }
 .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .drop img { max-width: 100%; max-height: 280px; image-rendering: pixelated; }
 .drop span { font-family: var(--f-arcade); font-size: 10px; color: var(--ink); text-transform: uppercase; animation: blink 1.2s steps(1) infinite; }
