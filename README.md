@@ -1,0 +1,131 @@
+# 🕹️ Lo conosci?
+
+**Cosa conoscono davvero _tutti_ gli italiani?**
+
+Un gioco web in stile cabinato arcade anni '90: ognuno propone qualcosa che secondo lui
+conoscono tutti (un meme, un personaggio, un evento, un programma TV, una canzone…)
+e gli altri votano quanto lo conoscevano. Voto dopo voto viene fuori la classifica
+della cultura pop condivisa del Paese.
+
+👉 **Gioca qui: https://zazzooo.github.io/lo-conosci/**
+
+---
+
+## Come si gioca
+
+| Pulsante | Cosa fai |
+|---|---|
+| 🟢 **Vota** | Ti appare una foto o un video. Rispondi "Quanto lo conosci?" da 1 (*mai visto*) a 5 (*benissimo*) e scopri subito che percentuale di italiani lo conosce. |
+| ⚪ **Proponi** | Carichi una foto o incolli un link YouTube, scrivi cos'è, aggiungi una descrizione e fino a 5 tag. Se esiste già, il gioco ti porta a votare l'originale. |
+| 🔴 **Classifica** | La *HIGH SCORES* di ciò che conoscono tutti, filtrabile per categoria o per tag. |
+| 🪙 **Profilo** | Facoltativo e anonimo: anno di nascita, regione, genere. Serve a scoprire *chi* conosce *cosa* (es. "i meme del 2010 li conoscono solo gli under 30"). |
+
+Non serve registrarsi: ogni browser riceve in automatico un'identità anonima,
+così si vota una sola volta per proposta.
+
+## Com'è fatto
+
+```
+ Browser (sito statico su GitHub Pages: HTML + CSS + JS, nessuna build)
+   │  supabase-js + chiave pubblica
+   ▼
+ Supabase (piano gratuito, regione UE)
+   ├─ Auth anonima   → un ID per browser, senza login
+   ├─ Storage        → bucket "images" (foto ridotte a ~1024px, max 2 MB)
+   └─ Postgres
+        ├─ items       le proposte (foto o video YouTube, descrizione, categoria)
+        ├─ tags / item_tags   tag liberi, normalizzati ("Anni '90" = "anni-90")
+        ├─ votes       voto 1–5 + scala usata (aggregato su 1–10)
+        ├─ profiles    dati demografici facoltativi
+        ├─ reports     segnalazioni
+        └─ regions     le 20 regioni (codici ISTAT)
+```
+
+La chiave in `config.js` è **pubblica per design**: tutta la sicurezza sta nelle regole
+*Row Level Security* del database (`supabase/schema.sql`).
+
+- Chiunque può leggere proposte e classifiche.
+- Si vota e si propone solo come se stessi; nessuno può modificare o cancellare dati altrui.
+- I voti dei singoli e i profili non sono mai leggibili da altri: escono solo aggregati.
+- Le proposte si creano solo tramite la funzione `create_item`, che fa i controlli anti-duplicato.
+
+### Riconoscere i duplicati
+
+| Caso | Come | Risultato |
+|---|---|---|
+| Stesso video YouTube | ID del video unico | bloccato → vai all'originale |
+| Stesso file | impronta SHA-256 calcolata nel browser | bloccato |
+| Stessa foto ridimensionata/ricompressa | *hash percettivo* (dHash a 64 bit) + distanza di Hamming | bloccato o "è questo?" |
+| Stesso soggetto, foto diversa | somiglianza del titolo (`pg_trgm`) + tag in comune | suggerimento mentre scrivi |
+| Ciò che sfugge | `merge_items()` sposta voti e tag sull'originale | a mano |
+
+### Punteggi
+
+- Ogni voto è salvato grezzo (`score` + `scale`) e normalizzato su 1–10: `1 + 9·(score−1)/(scale−1)`.
+- **% che lo conosce** = quota di voti 4 o 5.
+- La classifica usa una **media bayesiana** (con pochi voti tende a 5,5), così una proposta
+  con un solo voto da 5 non finisce in cima.
+
+### Privacy
+
+- Nessun nome, email o account: solo un ID anonimo per browser.
+- Il profilo è facoltativo; le statistiche per regione ed età (`item_stats_by_region`,
+  `item_stats_by_age`) mostrano solo gruppi con **almeno 10 votanti**.
+- I video sono incorporati con `youtube-nocookie.com`.
+
+### Moderazione
+
+Le proposte sono pubblicate subito. Con **3 segnalazioni** da utenti diversi vengono
+nascoste automaticamente, in attesa di revisione.
+
+## Struttura del progetto
+
+```
+index.html            il cabinato: insegna, schermo, pulsantiera
+style.css             tema arcade (fuori tricolore, dentro pixel bianco e nero)
+app.js                logica: voto, proposte, duplicati, classifica, profilo
+config.js             URL e chiave pubblica di Supabase
+supabase/schema.sql   tabelle, regole di sicurezza, viste, funzioni
+```
+
+## Farlo girare in locale
+
+```bash
+python3 -m http.server 8000
+# poi apri http://localhost:8000
+```
+
+## Usare un tuo progetto Supabase
+
+1. Crea un progetto su [supabase.com](https://supabase.com) (il piano gratuito basta).
+2. **SQL Editor** → incolla `supabase/schema.sql` → *Run* (si può rieseguire senza perdere dati).
+3. **Authentication → Sign In / Providers** → attiva *Allow anonymous sign-ins*.
+4. **Project Settings → API Keys** → copia URL e *Publishable key* in `config.js`.
+
+### Amministrazione (dal SQL Editor)
+
+```sql
+-- ripubblicare una proposta nascosta
+update public.items set approved = true where id = 42;
+
+-- unire un duplicato nell'originale (sposta voti e tag)
+select public.merge_items(<id_duplicato>, <id_originale>);
+
+-- chi conosce cosa, per regione
+select i.title, s.region, s.pct_known, s.votes
+from public.item_stats_by_region s join public.items i on i.id = s.item_id
+order by i.title, s.pct_known desc;
+```
+
+## Prossimi passi
+
+- [ ] Captcha invisibile (Cloudflare Turnstile) contro lo spam
+- [ ] Pagina statistiche per regione ed età
+- [ ] Altri paesi oltre all'Italia (la colonna `country` è già pronta)
+- [ ] Riconoscimento dello stesso soggetto in foto diverse (embedding + `pgvector`)
+
+## Crediti
+
+Font: [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) e
+[VT323](https://fonts.google.com/specimen/VT323) da Google Fonts (licenza OFL).
+I contenuti caricati appartengono ai rispettivi autori.
