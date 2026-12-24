@@ -680,9 +680,9 @@ async function loadCloud() {
       const voters = rv.data?.voters ?? 0;
       const who = `${voters} person${voters === 1 ? 'a' : 'e'}`;
       note.replaceChildren(words.length
-        ? `Hanno votato ${who} da ${regionName}.`
-        : `Da ${regionName} hanno votato ${who} con la regione nel profilo. ` +
-          'Una proposta compare quando almeno 5 persone della regione l\'hanno votata. ',
+        ? `${regionName}: hanno votato ${who} con questa regione nel profilo.`
+        : `${regionName}: finora ${who} con questa regione nel profilo. ` +
+          'Una proposta compare qui quando almeno 5 di loro l\'hanno votata. ',
         !words.length && !hasProfile
           ? el('button', { class: 'link', onclick: openProfile }, 'Indica la tua regione') : null);
     }
