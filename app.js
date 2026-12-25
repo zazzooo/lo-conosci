@@ -399,7 +399,7 @@ $('profile-dlg').addEventListener('close', async () => {
     birth_year: $('p-year').value ? Number($('p-year').value) : null,
     region_code: $('p-region').value || null,
     gender: $('p-gender').value || null,
-    updated_at: new Date().toISOString(),
+    // niente updated_at: il database non lo accetta in creazione (permessi per colonna)
   };
   const { error } = await sb.from('profiles').upsert(row, { onConflict: 'user_id' });
   if (error) { console.error(error); setStatus('Profilo non salvato.', 'error'); return; }
