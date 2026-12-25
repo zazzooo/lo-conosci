@@ -377,6 +377,16 @@ textarea { resize: vertical; }
 .board .bar { height: 10px; padding: 1px; border-width: 1px; }
 .board .pct { font-family: var(--f-arcade); font-size: 14px; }
 
+/* Rivoto: il tuo voto precedente */
+.prev-vote { text-align: center; color: var(--dim); font-size: 19px; margin: -6px 0 12px; }
+.prev-vote b { color: #3ec46d; font-weight: 400; }
+.scores button.prev { background: var(--green-dark); }
+.scores button.prev::after {
+  content: 'TUO'; position: absolute; top: -9px; left: 50%; transform: translateX(-50%);
+  font-family: var(--f-arcade); font-size: 7px; padding: 2px 4px; background: #3ec46d; color: #000;
+}
+.scores button { position: relative; }
+
 /* Word cloud */
 .board-mode { max-width: 520px; margin: 0 auto 16px; }
 .cloud-region { display: flex; align-items: center; gap: 12px; color: var(--dim); text-transform: uppercase; font-size: 18px; }

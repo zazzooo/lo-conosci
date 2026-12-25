@@ -22,7 +22,8 @@ della cultura pop condivisa del Paese.
 | 🪙 **Profilo** | Facoltativo e anonimo: anno di nascita, regione, genere. Serve a scoprire *chi* conosce *cosa* (es. "i meme del 2010 li conoscono solo gli under 30"). |
 
 Non serve registrarsi: ogni browser riceve in automatico un'identità anonima,
-così si vota una sola volta per proposta.
+così ognuno conta una volta sola per proposta. Il gioco è infinito: finite le novità,
+ti ripropone quelle già votate e puoi **cambiare idea** (il nuovo voto sostituisce il vecchio).
 
 ## Com'è fatto
 
@@ -46,7 +47,7 @@ La chiave in `config.js` è **pubblica per design**: tutta la sicurezza sta nell
 *Row Level Security* del database (`supabase/schema.sql`).
 
 - Chiunque può leggere proposte e classifiche.
-- Si vota e si propone solo come se stessi; nessuno può modificare o cancellare dati altrui.
+- Si vota e si propone solo come se stessi; del proprio voto si può cambiare solo il punteggio, e nessuno può modificare o cancellare dati altrui.
 - I voti dei singoli e i profili non sono mai leggibili da altri: escono solo aggregati.
 - Le proposte si creano solo tramite la funzione `create_item`, che fa i controlli anti-duplicato.
 

@@ -284,8 +284,32 @@ function renderCard(it) {
   $('card-desc').hidden = !it.description;
   $('card-tags').replaceChildren(...(it.tags || []).map((t) => el('span', { class: 'tag' }, `#${t}`)));
   $('scores').hidden = false;
-  $('scores').querySelectorAll('button').forEach((b) => { b.disabled = false; });
+  $('scores').querySelectorAll('button').forEach((b) => {
+    b.disabled = false;
+    b.classList.toggle('prev', Number(b.dataset.score) === it.myScore);
+  });
+  $('prev-vote').hidden = !it.myScore;
+  if (it.myScore) {
+    $('prev-vote').replaceChildren('Avevi votato ', el('b', {}, String(it.myScore)),
+      '. Hai cambiato idea? Il nuovo voto sostituisce il vecchio.');
+  }
   $('result').hidden = true;
+}
+
+// Mescola (Fisher-Yates)
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// Finite le novità: ripropone a caso proposte già votate, col tuo voto di prima.
+async function revoteBatch(n = 10) {
+  const { data: mine, error } = await sb.from('votes').select('item_id, score');
+  if (error) throw error;
+  const myScore = new Map(mine.map((v) => [v.item_id, v.score]));
+  const ids = shuffle(mine.map((v) => v.item_id).filter((id) => id !== current?.id)).slice(0, n);
+  if (!ids.length) return [];
+  const { data, error: e2 } = await sb.from('item_stats').select('*').in('id', ids);
+  if (e2) throw e2;
+  const byId = new Map(data.map((d) => [d.id, d]));
+  return ids.filter((id) => byId.has(id)).map((id) => ({ ...byId.get(id), myScore: myScore.get(id) }));
 }
 
 async function nextCard() {
@@ -294,6 +318,7 @@ async function nextCard() {
       const { data, error } = await sb.rpc('next_items', { n: 10 });
       if (error) throw error;
       queue = data.filter((i) => i.id !== current?.id);
+      if (!queue.length) queue = await revoteBatch(); // gioco infinito
     }
     renderCard(queue.shift() || null);
     if (queue[0]?.media_type === 'image') new Image().src = thumbOf(queue[0]); // precarica
@@ -307,19 +332,24 @@ async function nextCard() {
 async function openItem(id) {
   const { data, error } = await sb.from('item_stats').select('*').eq('id', id).maybeSingle();
   if (error || !data) { setStatus('Proposta non disponibile.', 'error'); return; }
+  const { data: mine } = await sb.from('votes').select('score').eq('item_id', id).maybeSingle();
   queue = queue.filter((i) => i.id !== id);
   showTab('vota');
-  renderCard(data);
+  renderCard({ ...data, myScore: mine?.score });
 }
 
-async function showResult(id) {
+async function showResult(id, changedFrom = null) {
   const { data: s } = await sb.from('item_stats')
     .select('votes, avg_10, pct_known').eq('id', id).maybeSingle();
   $('scores').hidden = true;
+  $('prev-vote').hidden = true;
   $('result').hidden = false;
   if (s) {
     const pct = s.pct_known ?? 0;
-    $('result-text').textContent =
+    const changed = changedFrom == null ? ''
+      : changedFrom === current.myScore ? 'Voto confermato. '
+      : `Voto cambiato da ${changedFrom} a ${current.myScore}. `;
+    $('result-text').textContent = changed +
       `Lo conosce il ${pct}% di chi ha votato · media ${Number(s.avg_10).toFixed(1)}/10 su ${s.votes} vot${s.votes === 1 ? 'o' : 'i'}`;
     $('result-bar').style.width = `${pct}%`;
   } else {
@@ -334,15 +364,22 @@ $('scores').addEventListener('click', async (e) => {
   if (!btn || !current) return;
   const buttons = $('scores').querySelectorAll('button');
   buttons.forEach((b) => { b.disabled = true; });
-  const { error } = await sb.from('votes').insert({ item_id: current.id, score: Number(btn.dataset.score) });
-  if (error && error.code !== '23505') { // 23505 = avevi già votato
+  const score = Number(btn.dataset.score);
+  const before = current.myScore;
+  let { error } = await sb.from('votes').insert({ item_id: current.id, score });
+  const isNew = !error;
+  if (error?.code === '23505') { // avevi già votato: aggiorna il tuo voto
+    ({ error } = await sb.from('votes').update({ score }).eq('item_id', current.id));
+  }
+  if (error) {
     console.error(error);
     setStatus('Voto non salvato, riprova.', 'error');
     buttons.forEach((b) => { b.disabled = false; });
     return;
   }
-  await showResult(current.id);
-  if (!error) {
+  current.myScore = score;
+  await showResult(current.id, isNew ? null : before);
+  if (isNew) {
     votesGiven += 1;
     if (!hasProfile && PROFILE_PROMPT_AT.includes(votesGiven)) openProfile();
   }

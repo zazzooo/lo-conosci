@@ -153,7 +153,7 @@ grant select on public.regions, public.items, public.tags, public.item_tags to a
 grant select, insert (user_id, birth_year, region_code, gender),
               update (user_id, birth_year, region_code, gender, updated_at)
   on public.profiles to authenticated;
-grant select, insert (item_id, score) on public.votes to authenticated;
+grant select, insert (item_id, score), update (score) on public.votes to authenticated;
 grant select, insert (item_id, reason, note) on public.reports to authenticated;
 -- items e tag si creano SOLO tramite la funzione create_item (controlli duplicati inclusi)
 
@@ -184,6 +184,12 @@ create policy "votes_insert_own" on public.votes for insert to authenticated
     voter_id = (select auth.uid())
     and exists (select 1 from public.items i
                 where i.id = item_id and i.approved and i.duplicate_of is null));
+
+-- cambiare idea: puoi modificare solo il punteggio del TUO voto (resta un voto per persona)
+drop policy if exists "votes_update_own" on public.votes;
+create policy "votes_update_own" on public.votes for update to authenticated
+  using (voter_id = (select auth.uid()))
+  with check (voter_id = (select auth.uid()));
 
 -- segnalazioni
 drop policy if exists "reports_read_own" on public.reports;
