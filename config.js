@@ -5,4 +5,4 @@ export const SUPABASE_KEY = 'sb_publishable_ut8zkvRuP5UB8Z17XTSMwA_tpk-pGyu';
 
 // Cloudflare Turnstile (captcha invisibile). Vuota = captcha disattivato.
 // È la "site key" pubblica: la secret key va SOLO su Supabase.
-export const TURNSTILE_SITE_KEY = '';
+export const TURNSTILE_SITE_KEY = '0x4AAAAAAHCyHTts798CygYb';

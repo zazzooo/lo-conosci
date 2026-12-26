@@ -74,14 +74,18 @@ function loadTurnstile() {
   return turnstileLoading;
 }
 
+// In locale Cloudflare non accetta "localhost": usa la chiave di prova che passa sempre
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+const SITE_KEY = LOCAL && TURNSTILE_SITE_KEY ? '1x00000000000000000000AA' : TURNSTILE_SITE_KEY;
+
 async function getCaptchaToken() {
-  if (!TURNSTILE_SITE_KEY) return null;   // captcha non ancora configurato
+  if (!SITE_KEY) return null;   // captcha non ancora configurato
   await loadTurnstile();
   return new Promise((resolve, reject) => {
     const box = $('turnstile');
     box.replaceChildren();
     window.turnstile.render(box, {
-      sitekey: TURNSTILE_SITE_KEY,
+      sitekey: SITE_KEY,
       appearance: 'interaction-only',
       language: 'auto',
       callback: (token) => { box.replaceChildren(); resolve(token); },
