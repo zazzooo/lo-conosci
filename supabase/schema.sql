@@ -82,16 +82,42 @@ insert into public.regions (code, name, area, country) values
   ('GR-99','Ζω στο εξωτερικό','Εξωτερικό','GR')
 on conflict (code) do nothing;
 
--- ---------- Profili (facoltativi) ------------------------------------
+-- ---------- Profili (facoltativi, uno per paese) --------------------
+-- Il paese è la versione del gioco, non dove abita chi gioca: la stessa persona
+-- può avere un profilo in Italia e uno in Grecia, ognuno con le regioni di quel paese.
 
 create table if not exists public.profiles (
-  user_id     uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  country     text not null default 'IT' references public.countries(code),
   birth_year  smallint check (birth_year between 1920 and 2020),
   region_code text references public.regions(code),
   gender      text check (gender in ('donna','uomo','non-binario','preferisco-non-dirlo')),
   consent_at  timestamptz not null default now(),
-  updated_at  timestamptz not null default now()
+  updated_at  timestamptz not null default now(),
+  primary key (user_id, country)
 );
+
+-- Profili creati prima dei paesi: erano uno per persona, tutti italiani
+alter table public.profiles
+  add column if not exists country text not null default 'IT' references public.countries(code);
+update public.profiles p set country = r.country
+  from public.regions r where r.code = p.region_code and p.country <> r.country;
+do $$
+begin
+  if (select i.indnatts from pg_index i
+      where i.indrelid = 'public.profiles'::regclass and i.indisprimary) = 1 then
+    alter table public.profiles drop constraint profiles_pkey;
+    alter table public.profiles add primary key (user_id, country);
+  end if;
+  -- la regione deve essere del paese del profilo
+  if not exists (select 1 from pg_constraint where conname = 'regions_code_country_key') then
+    alter table public.regions add constraint regions_code_country_key unique (code, country);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'profiles_region_country_fkey') then
+    alter table public.profiles add constraint profiles_region_country_fkey
+      foreign key (region_code, country) references public.regions (code, country);
+  end if;
+end $$;
 
 -- ---------- Proposte -------------------------------------------------
 
@@ -190,8 +216,8 @@ revoke all on public.countries, public.regions, public.profiles, public.items, p
   from anon, authenticated;
 
 grant select on public.countries, public.regions, public.items, public.tags, public.item_tags to anon, authenticated;
-grant select, insert (user_id, birth_year, region_code, gender),
-              update (user_id, birth_year, region_code, gender, updated_at)
+grant select, insert (user_id, country, birth_year, region_code, gender),
+              update (user_id, country, birth_year, region_code, gender, updated_at)
   on public.profiles to authenticated;
 grant select, insert (item_id, score), update (score) on public.votes to authenticated;
 grant select, insert (item_id, reason, note) on public.reports to authenticated;
@@ -298,9 +324,9 @@ select v.item_id, r.code as region_code, r.name as region, r.area,
   round(1 + 9 * avg((v.score - 1)::numeric / (v.scale - 1)), 2) as avg_10,
   round(100.0 * count(*) filter (where (v.score - 1)::numeric / (v.scale - 1) >= 0.75) / count(*))::int as pct_known
 from public.votes v
-join public.profiles p on p.user_id = v.voter_id
-join public.regions  r on r.code = p.region_code
 join public.items    i on i.id = v.item_id and i.approved and i.duplicate_of is null
+join public.profiles p on p.user_id = v.voter_id and p.country = i.country
+join public.regions  r on r.code = p.region_code
 group by v.item_id, r.code, r.name, r.area
 having count(*) >= 10;                -- gruppi piccoli nascosti (privacy)
 
@@ -312,8 +338,8 @@ with b as (
       when a < 45 then '35-44' when a < 55 then '45-54' when a < 65 then '55-64'
       else '65+' end as age_band
   from public.votes v
-  join public.profiles p on p.user_id = v.voter_id
   join public.items    i on i.id = v.item_id and i.approved and i.duplicate_of is null
+  join public.profiles p on p.user_id = v.voter_id and p.country = i.country
   cross join lateral (select extract(year from v.created_at)::int - p.birth_year as a) x
   where p.birth_year is not null
 )
@@ -336,8 +362,8 @@ select v.item_id, i.title, p.region_code,
   count(*)::int as votes,
   (count(*) filter (where (v.score - 1)::numeric / (v.scale - 1) >= 0.75))::int as known
 from public.votes v
-join public.profiles p on p.user_id = v.voter_id and p.region_code is not null
 join public.items    i on i.id = v.item_id and i.approved and i.duplicate_of is null
+join public.profiles p on p.user_id = v.voter_id and p.country = i.country and p.region_code is not null
 group by v.item_id, i.title, p.region_code
 having count(*) >= 5;
 
@@ -347,6 +373,7 @@ create view public.region_voters as
 select p.region_code, count(distinct v.voter_id)::int as voters
 from public.profiles p
 join public.votes v on v.voter_id = p.user_id
+join public.items i on i.id = v.item_id and i.country = p.country
 where p.region_code is not null
 group by p.region_code;
 

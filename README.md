@@ -20,7 +20,7 @@ della cultura pop condivisa del Paese.
 | ⚪ **Proponi** | Carichi una foto o incolli un link YouTube, scrivi cos'è, aggiungi una descrizione e fino a 5 tag. Se esiste già, il gioco ti porta a votare l'originale. |
 | 🔴 **Classifica** | La *HIGH SCORES* di ciò che conoscono tutti, filtrabile per categoria o per tag, oppure la **word cloud**: tutta Italia o regione per regione. |
 | ❔ **Perché** | Il motivo del progetto: cosa ci tiene insieme in una società divisa in bolle. |
-| 🪙 **Profilo** | Facoltativo e anonimo: anno di nascita, regione, genere. Serve a scoprire *chi* conosce *cosa* (es. "i meme del 2010 li conoscono solo gli under 30"). |
+| 🪙 **Profilo** | Facoltativo e anonimo, uno per paese: anno di nascita, regione, genere. Serve a scoprire *chi* conosce *cosa* (es. "i meme del 2010 li conoscono solo gli under 30"). |
 
 La bandierina nell'insegna cambia paese: ogni paese ha le sue proposte, la sua classifica,
 le sue regioni, la sua lingua e i suoi colori (tricolore per l'Italia, blu e bianco per la Grecia).
@@ -45,6 +45,10 @@ Il paese si sceglie così: `?c=gr` nell'indirizzo, altrimenti l'ultima scelta sa
 altrimenti la lingua del browser (greco → Grecia), altrimenti l'Italia.
 I doppioni sono bloccati dentro lo stesso paese: lo stesso video può essere in gioco in Italia e in Grecia.
 
+Il paese è la **versione del gioco**, non dove abita chi vota: un italiano che gioca alla versione
+greca conta nei risultati greci. Per questo anche il profilo è **uno per paese** (con le regioni
+di quel paese), e le statistiche per regione ed età usano il profilo del paese della proposta.
+
 ## Com'è fatto
 
 ```
@@ -59,7 +63,7 @@ I doppioni sono bloccati dentro lo stesso paese: lo stesso video può essere in 
         ├─ items       le proposte (foto o video YouTube, descrizione, categoria, paese)
         ├─ tags / item_tags   tag liberi, normalizzati ("Anni '90" = "anni-90")
         ├─ votes       voto 1–5 + scala usata (aggregato su 1–10)
-        ├─ profiles    dati demografici facoltativi
+        ├─ profiles    dati demografici facoltativi, uno per persona e paese
         ├─ reports     segnalazioni
         └─ regions     regioni per paese (ISTAT per l'Italia, ISO 3166-2 per gli altri)
 ```

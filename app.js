@@ -303,7 +303,8 @@ const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math
 
 // Finite le novità: ripropone a caso proposte già votate, col tuo voto di prima.
 async function revoteBatch(n = 10) {
-  const { data: mine, error } = await sb.from('votes').select('item_id, score');
+  const { data: mine, error } = await sb.from('votes')
+    .select('item_id, score, items!inner(country)').eq('items.country', C);
   if (error) throw error;
   const myScore = new Map(mine.map((v) => [v.item_id, v.score]));
   const ids = shuffle(mine.map((v) => v.item_id).filter((id) => id !== current?.id)).slice(0, n);
@@ -431,12 +432,9 @@ async function openProfile() {
     for (const r of await countryRegions()) $('p-region').append(el('option', { value: r.code }, r.name));
     regionsLoaded = true;
   }
-  const { data: p } = await sb.from('profiles').select('birth_year, region_code, gender').maybeSingle();
-  // regione salvata giocando in un altro paese: la mostro, così salvando non si perde
-  if (p?.region_code && ![...$('p-region').options].some((o) => o.value === p.region_code)) {
-    const { data: r } = await sb.from('regions').select('code, name').eq('code', p.region_code).maybeSingle();
-    if (r) $('p-region').append(el('option', { value: r.code }, r.name));
-  }
+  // un profilo per paese: qui solo quello della versione che stai giocando
+  const { data: p } = await sb.from('profiles').select('birth_year, region_code, gender')
+    .eq('country', C).maybeSingle();
   $('p-year').value = p?.birth_year ?? '';
   $('p-region').value = p?.region_code ?? '';
   $('p-gender').value = p?.gender ?? '';
@@ -449,12 +447,13 @@ $('profile-dlg').addEventListener('close', async () => {
   if ($('profile-dlg').returnValue !== 'save') return;
   const row = {
     user_id: user.id,
+    country: C,
     birth_year: $('p-year').value ? Number($('p-year').value) : null,
     region_code: $('p-region').value || null,
     gender: $('p-gender').value || null,
     // niente updated_at: il database non lo accetta in creazione (permessi per colonna)
   };
-  const { error } = await sb.from('profiles').upsert(row, { onConflict: 'user_id' });
+  const { error } = await sb.from('profiles').upsert(row, { onConflict: 'user_id,country' });
   if (error) { console.error(error); setStatus(t('profileFailed'), 'error'); return; }
   hasProfile = true;
   setStatus(t('profileSaved'), 'ok');
@@ -542,7 +541,9 @@ $('tag-text').addEventListener('change', () => { // scelta dal suggerimento
 $('tag-text').addEventListener('input', debounce(async () => {
   const s = slugify($('tag-text').value);
   if (s.length < 2) return;
-  const { data } = await sb.from('tags').select('name').like('slug', `${s}%`).limit(8);
+  // solo tag già usati da proposte di questo paese
+  const { data } = await sb.from('tags').select('name, item_tags!inner(items!inner(country))')
+    .like('slug', `${s}%`).eq('item_tags.items.country', C).limit(8);
   $('tag-suggest').replaceChildren(...(data || []).map((g) => el('option', { value: tagLabel(g.name) })));
 }, 250));
 
@@ -817,9 +818,10 @@ $('filters').addEventListener('click', (e) => {
 // ===================================================================
 try {
   await ensureUser();
+  // voti e profilo contano per paese: la domanda sul profilo arriva anche nella nuova versione
   const [{ count }, { data: prof }] = await Promise.all([
-    sb.from('votes').select('*', { count: 'exact', head: true }),
-    sb.from('profiles').select('user_id').maybeSingle(),
+    sb.from('votes').select('item_id, items!inner(country)', { count: 'exact', head: true }).eq('items.country', C),
+    sb.from('profiles').select('user_id').eq('country', C).maybeSingle(),
   ]);
   votesGiven = count || 0;
   hasProfile = !!prof;
