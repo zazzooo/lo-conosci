@@ -7,8 +7,14 @@ conoscono tutti (un meme, un personaggio, un evento, un programma TV, una canzon
 e gli altri votano quanto lo conoscevano. Voto dopo voto viene fuori la classifica
 della cultura pop condivisa del Paese.
 
-👉 **Gioca qui: https://zazzooo.github.io/lo-conosci/**
-🇬🇷 **Versione greca (prova): https://zazzooo.github.io/lo-conosci/gr/** — *Το ξέρεις;*
+<h2 align="center">
+  <a href="https://zazzooo.github.io/lo-conosci/">▶️&nbsp;&nbsp;GIOCA ORA&nbsp;&nbsp;◀️</a>
+</h2>
+<p align="center">
+  <a href="https://zazzooo.github.io/lo-conosci/"><b>zazzooo.github.io/lo-conosci</b></a>
+  <br><br>
+  🇬🇷 Versione greca (prova): <a href="https://zazzooo.github.io/lo-conosci/gr/"><i>Το ξέρεις;</i></a>
+</p>
 
 ---
 
@@ -103,10 +109,15 @@ La chiave in `config.js` è **pubblica per design**: tutta la sicurezza sta nell
 
 ### Anti-spam
 
-Supabase limita le nuove identità anonime per indirizzo IP e ogni utente può fare al massimo
-20 proposte al giorno. Il codice per un captcha **invisibile**
-([Cloudflare Turnstile](https://www.cloudflare.com/products/turnstile/)) è già pronto ma spento:
-si attiva impostando `TURNSTILE_SITE_KEY` in `config.js` (vedi roadmap).
+- **Captcha invisibile** ([Cloudflare Turnstile](https://www.cloudflare.com/products/turnstile/)):
+  scatta solo quando un browser nuovo riceve la sua identità anonima. Cloudflare rilascia un token,
+  Supabase lo verifica con la secret key (che sta solo su Supabase): senza token valido niente
+  identità, quindi niente voti né proposte. Le persone di solito non vedono nulla.
+- Supabase limita le nuove identità anonime per indirizzo IP.
+- Ogni utente può fare al massimo 20 proposte al giorno.
+
+In locale (`localhost`) il sito usa la chiave di prova di Cloudflare, che Supabase rifiuta:
+per sviluppare usa un browser dove hai già giocato, che ha già la sua identità.
 
 ### Moderazione
 
@@ -160,7 +171,7 @@ order by i.title, s.pct_known desc;
 
 ## Prossimi passi
 
-- [ ] Attivare il captcha invisibile (Cloudflare Turnstile): codice pronto, servono la site key in `config.js` e la secret key su Supabase
+- [x] Captcha invisibile (Cloudflare Turnstile)
 - [x] Word cloud di ciò che conoscono gli italiani, anche regione per regione
 - [ ] Pagina statistiche per regione ed età
 - [x] Secondo paese di prova: Grecia (testi da far rileggere a una persona madrelingua)
