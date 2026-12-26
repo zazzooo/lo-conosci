@@ -20,11 +20,40 @@
   --red-light: #ff6b72;
   --red-dark: #8c1a23;
   --outline: #0f1a12;
+  /* sala giochi e bagliore del tubo */
+  --room-a: #0d3b22;
+  --room-b: #0a331d;
+  --glow: #3cc47a44;
+  --bg-px: 14 52 30;       /* pixel dello sfondo animato (r g b) */
+  --stripes: 90deg;        /* righe del cabinato: verticali come il tricolore */
 
   --f-arcade: 'Press Start 2P', ui-monospace, monospace;
   --f-text: 'VT323', ui-monospace, monospace;
   color-scheme: dark;
 }
+
+/* ---------- Grecia: blu e bianco, righe orizzontali come la bandiera ---------- */
+html[data-country="GR"] {
+  --green: #0d5eaf;
+  --green-light: #4a8fd8;
+  --green-dark: #083c72;
+  --red: #0a3d7a;
+  --red-light: #3d72b8;
+  --red-dark: #052347;
+  --outline: #0b1626;
+  --room-a: #0d2444;
+  --room-b: #0a1d38;
+  --glow: #4a8fd844;
+  --bg-px: 14 34 66;
+  --stripes: 0deg;
+  --f-text: 'Handjet', ui-monospace, monospace;   /* VT323 non ha le lettere greche */
+}
+html[data-country="GR"] h1,
+html[data-country="GR"] #classifica::before,
+html[data-country="GR"] .about h2 { text-shadow: 3px 3px 0 #9cc3ee; }
+
+/* Paese diverso dall'Italia: aspetta i testi tradotti prima di mostrare il cabinato */
+html:not([data-country="IT"]):not(.i18n-ready) .cabinet { visibility: hidden; }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -36,7 +65,7 @@ body {
   -webkit-font-smoothing: none;
   /* sala giochi: scacchiera di pixel gialli */
   background:
-    conic-gradient(#0d3b22 25%, #0a331d 0 50%, #0d3b22 0 75%, #0a331d 0) 0 0 / 16px 16px;
+    conic-gradient(var(--room-a) 25%, var(--room-b) 0 50%, var(--room-a) 0 75%, var(--room-b) 0) 0 0 / 16px 16px;
 }
 
 /* ---------- Cabinato ---------- */
@@ -45,7 +74,7 @@ body {
   display: flex; flex-direction: column;
   padding: 14px 22px 0;
   background:
-    repeating-linear-gradient(90deg, #0000 0 18px, #ffffff14 18px 20px),
+    repeating-linear-gradient(var(--stripes), #0000 0 18px, #ffffff14 18px 20px),
     var(--green);
   border-left: 6px solid var(--outline); border-right: 6px solid var(--outline);
   box-shadow: inset 8px 0 0 var(--green-dark), inset -8px 0 0 var(--green-dark);
@@ -69,6 +98,21 @@ body {
 .marquee::before { top: 6px; }
 .marquee::after { bottom: 6px; animation-delay: -.45s; }
 @keyframes bulbs { 50% { background-position: 20px 0, 40px 0; } }
+
+/* Bandierina nell'angolo dell'insegna: cambia paese */
+.country-btn {
+  position: absolute; top: 50%; right: 14px; transform: translateY(-50%); z-index: 2;
+  font-size: 22px; line-height: 1; padding: 5px 6px; cursor: pointer;
+  background: #fff; border: 3px solid var(--outline); box-shadow: 3px 3px 0 var(--outline);
+}
+.country-btn:hover { transform: translateY(calc(-50% + 2px)); box-shadow: 1px 1px 0 var(--outline); }
+.country-list { display: grid; gap: 10px; margin: 0 0 18px; }
+.country-opt {
+  display: block; padding: 12px 14px; color: var(--ink); text-decoration: none; font-size: 24px;
+  box-shadow: 0 -2px 0 0 var(--ink), 0 2px 0 0 var(--ink), -2px 0 0 0 var(--ink), 2px 0 0 0 var(--ink);
+}
+.country-opt:hover { background: var(--ink); color: var(--bg); }
+.country-opt[aria-current="true"]::after { content: '  ◀'; }
 
 h1 {
   font-family: var(--f-arcade); font-weight: 400; margin: 0;
@@ -98,7 +142,7 @@ h1 {
 .crt {
   flex: 1; min-height: 0; position: relative; overflow: hidden;
   background: #000; border-radius: 18px / 22px;
-  box-shadow: 0 0 0 3px #000, 0 0 24px 2px #3cc47a44;
+  box-shadow: 0 0 0 3px #000, 0 0 24px 2px var(--glow);
 }
 #bg { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 .screen {
@@ -349,11 +393,11 @@ textarea { resize: vertical; }
 
 /* Classifica = HIGH SCORES */
 #classifica::before {
-  content: 'HIGH SCORES'; display: block; text-align: center;
+  content: var(--t-hiscore, 'HIGH SCORES'); display: block; text-align: center;
   font-family: var(--f-arcade); font-size: 16px; letter-spacing: .1em; margin: 6px 0 18px;
   color: var(--red); text-shadow: 3px 3px 0 var(--green-dark);
 }
-#classifica:has(input[value=cloud]:checked)::before { content: 'COSA CONOSCE L\'ITALIA'; }
+#classifica:has(input[value=cloud]:checked)::before { content: var(--t-cloud, 'COSA CONOSCE L\'ITALIA'); }
 .filters { display: flex; gap: 10px; overflow-x: auto; padding: 4px 4px 12px; }
 .filters button { white-space: nowrap; font-size: 9px; padding: 9px 10px; }
 .filters button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
@@ -382,7 +426,7 @@ textarea { resize: vertical; }
 .prev-vote b { color: #3ec46d; font-weight: 400; }
 .scores button.prev { background: var(--green-dark); }
 .scores button.prev::after {
-  content: 'TUO'; position: absolute; top: -9px; left: 50%; transform: translateX(-50%);
+  content: var(--t-mine, 'TUO'); position: absolute; top: -9px; left: 50%; transform: translateX(-50%);
   font-family: var(--f-arcade); font-size: 7px; padding: 2px 4px; background: #3ec46d; color: #000;
 }
 .scores button { position: relative; }
@@ -422,8 +466,8 @@ textarea { resize: vertical; }
 .about .row { margin-top: 18px; }
 
 /* Dialog */
-dialog { color: var(--ink); border: 0; padding: 0; width: min(92vw, 480px); }
-dialog::backdrop { background: #0f1a12cc; }
+dialog { color: var(--ink); border: 0; padding: 0; width: min(92vw, 480px); margin: auto; } /* centrato */
+dialog::backdrop { background: color-mix(in srgb, var(--outline) 80%, transparent); }
 .dlg { display: grid; gap: 14px; padding: 24px; }
 .dlg label.radio { display: flex; gap: 10px; align-items: center; color: var(--ink); text-transform: none; }
 .dlg input[type=radio] { accent-color: var(--red); width: 18px; height: 18px; }
@@ -493,7 +537,7 @@ dialog::backdrop { background: #0f1a12cc; }
    ===================================================================== */
 @media (max-width: 640px) {
   .cabinet { padding: 8px 8px 0; border-width: 4px; box-shadow: inset 4px 0 0 var(--green-dark), inset -4px 0 0 var(--green-dark); }
-  .marquee { padding: 22px 10px 20px; border-width: 4px; }
+  .marquee { padding: 22px 40px 20px; border-width: 4px; } /* spazio per la bandierina */
   .tagline { font-size: 16px; margin-top: 6px; }
   .bezel { margin-top: 8px; padding: 8px; border-width: 4px; border-radius: 10px 10px 0 0; }
   .crt { border-radius: 12px / 14px; }
@@ -511,6 +555,7 @@ dialog::backdrop { background: #0f1a12cc; }
   .controls, .buttons { justify-content: space-evenly; }
   .buttons { flex: 1; gap: 4px; }
   .coin .slot { width: 32px; height: 42px; }
+  .country-btn { font-size: 15px; right: 6px; padding: 3px 4px; border-width: 2px; box-shadow: 2px 2px 0 var(--outline); }
 }
 @media (max-width: 480px) {
   body { font-size: 20px; }

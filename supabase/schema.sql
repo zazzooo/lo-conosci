@@ -9,20 +9,24 @@ create extension if not exists unaccent with schema extensions;
 
 -- ---------- Funzioni di utilità --------------------------------------
 
--- "  Ugo   FANTOZZÌ " -> "ugo fantozzi"
+-- "  Ugo   FANTOZZÌ " -> "ugo fantozzi"     "Θανάσης ΒΈΓΓΟΣ" -> "θαναση βεγγοσ"
+-- Il greco è convertito a mano (non dipende dal locale del server); ς -> σ.
 create or replace function public.norm_text(t text) returns text
 language sql immutable parallel safe set search_path = ''
 as $$
   select btrim(regexp_replace(
-    lower(extensions.unaccent('extensions.unaccent'::regdictionary, coalesce(t, ''))),
+    translate(
+      lower(extensions.unaccent('extensions.unaccent'::regdictionary, coalesce(t, ''))),
+      'ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩΪΫςϊϋΐΰ',
+      'αβγδεζηθικλμνξοπρστυφχψωιυσιυιυ'),
     '\s+', ' ', 'g'))
 $$;
 
--- "Anni '90" -> "anni-90"
+-- "Anni '90" -> "anni-90"     "Ταινίες 80s" -> "ταινιεσ-80s"
 create or replace function public.slugify(t text) returns text
 language sql immutable parallel safe set search_path = ''
 as $$
-  select btrim(regexp_replace(public.norm_text(t), '[^a-z0-9]+', '-', 'g'), '-')
+  select btrim(regexp_replace(public.norm_text(t), '[^a-z0-9α-ω]+', '-', 'g'), '-')
 $$;
 
 -- bit diversi tra due impronte visive (0 = identiche, 64 = opposte)
@@ -30,13 +34,24 @@ create or replace function public.phash_distance(a bigint, b bigint) returns int
 language sql immutable parallel safe set search_path = ''
 as $$ select bit_count((a # b)::bit(64))::int $$;
 
--- ---------- Regioni (lookup) -----------------------------------------
+-- ---------- Paesi e regioni (lookup) --------------------------------
+-- Un paese nuovo = una riga qui + le sue regioni + countries/<xx>.js nel sito.
+
+create table if not exists public.countries (
+  code text primary key check (code ~ '^[A-Z]{2}$'),   -- ISO 3166-1
+  name text not null
+);
+insert into public.countries (code, name) values
+  ('IT', 'Italia'), ('GR', 'Ελλάδα')
+on conflict (code) do nothing;
 
 create table if not exists public.regions (
-  code text primary key,           -- codice ISTAT, 99 = estero
+  code text primary key,           -- IT: codice ISTAT (99 = estero) · altri: ISO 3166-2
   name text not null unique,
   area text not null
 );
+alter table public.regions
+  add column if not exists country text not null default 'IT' references public.countries(code);
 insert into public.regions (code, name, area) values
   ('01','Piemonte','Nord-ovest'), ('02','Valle d''Aosta','Nord-ovest'),
   ('03','Lombardia','Nord-ovest'), ('07','Liguria','Nord-ovest'),
@@ -48,6 +63,23 @@ insert into public.regions (code, name, area) values
   ('16','Puglia','Sud'), ('17','Basilicata','Sud'), ('18','Calabria','Sud'),
   ('19','Sicilia','Isole'), ('20','Sardegna','Isole'),
   ('99','Vivo all''estero','Estero')
+on conflict (code) do nothing;
+
+insert into public.regions (code, name, area, country) values
+  ('GR-A','Ανατολική Μακεδονία και Θράκη','Βόρεια Ελλάδα','GR'),
+  ('GR-B','Κεντρική Μακεδονία','Βόρεια Ελλάδα','GR'),
+  ('GR-C','Δυτική Μακεδονία','Βόρεια Ελλάδα','GR'),
+  ('GR-D','Ήπειρος','Βόρεια Ελλάδα','GR'),
+  ('GR-E','Θεσσαλία','Κεντρική Ελλάδα','GR'),
+  ('GR-G','Δυτική Ελλάδα','Κεντρική Ελλάδα','GR'),
+  ('GR-H','Στερεά Ελλάδα','Κεντρική Ελλάδα','GR'),
+  ('GR-I','Αττική','Αττική','GR'),
+  ('GR-J','Πελοπόννησος','Πελοπόννησος','GR'),
+  ('GR-F','Ιόνια Νησιά','Νησιά','GR'),
+  ('GR-K','Βόρειο Αιγαίο','Νησιά','GR'),
+  ('GR-L','Νότιο Αιγαίο','Νησιά','GR'),
+  ('GR-M','Κρήτη','Νησιά','GR'),
+  ('GR-99','Ζω στο εξωτερικό','Εξωτερικό','GR')
 on conflict (code) do nothing;
 
 -- ---------- Profili (facoltativi) ------------------------------------
@@ -85,8 +117,11 @@ create table if not exists public.items (
     (media_type = 'image'   and image_path is not null and youtube_id is null) or
     (media_type = 'youtube' and youtube_id is not null and image_path is null))
 );
-create unique index if not exists items_youtube_uq on public.items (youtube_id)   where youtube_id   is not null;
-create unique index if not exists items_sha_uq     on public.items (image_sha256) where image_sha256 is not null;
+-- duplicati bloccati dentro lo stesso paese (lo stesso video può essere in gioco in Italia e in Grecia)
+drop index if exists public.items_youtube_uq;
+drop index if exists public.items_sha_uq;
+create unique index if not exists items_country_youtube_uq on public.items (country, youtube_id)   where youtube_id   is not null;
+create unique index if not exists items_country_sha_uq     on public.items (country, image_sha256) where image_sha256 is not null;
 create index if not exists items_title_trgm on public.items using gin (title_norm extensions.gin_trgm_ops);
 create index if not exists items_created_by_idx on public.items (created_by, created_at);
 
@@ -94,7 +129,7 @@ create index if not exists items_created_by_idx on public.items (created_by, cre
 
 create table if not exists public.tags (
   id         bigint generated always as identity primary key,
-  slug       text not null unique check (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and char_length(slug) <= 30),
+  slug       text not null unique,
   name       text not null check (char_length(name) <= 30),
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now()
@@ -108,6 +143,10 @@ create table if not exists public.item_tags (
   primary key (item_id, tag_id)
 );
 create index if not exists item_tags_tag_idx on public.item_tags (tag_id);
+-- slug: lettere latine o greche, cifre e trattini
+alter table public.tags drop constraint if exists tags_slug_check;
+alter table public.tags add constraint tags_slug_check
+  check (slug ~ '^[a-z0-9α-ω]+(-[a-z0-9α-ω]+)*$' and char_length(slug) <= 30);
 
 -- ---------- Voti -----------------------------------------------------
 
@@ -137,6 +176,7 @@ create table if not exists public.reports (
 -- Permessi: nessun accesso se non concesso qui sotto
 -- =====================================================================
 
+alter table public.countries enable row level security;
 alter table public.regions   enable row level security;
 alter table public.profiles  enable row level security;
 alter table public.items     enable row level security;
@@ -145,11 +185,11 @@ alter table public.item_tags enable row level security;
 alter table public.votes     enable row level security;
 alter table public.reports   enable row level security;
 
-revoke all on public.regions, public.profiles, public.items, public.tags,
+revoke all on public.countries, public.regions, public.profiles, public.items, public.tags,
               public.item_tags, public.votes, public.reports
   from anon, authenticated;
 
-grant select on public.regions, public.items, public.tags, public.item_tags to anon, authenticated;
+grant select on public.countries, public.regions, public.items, public.tags, public.item_tags to anon, authenticated;
 grant select, insert (user_id, birth_year, region_code, gender),
               update (user_id, birth_year, region_code, gender, updated_at)
   on public.profiles to authenticated;
@@ -158,6 +198,8 @@ grant select, insert (item_id, reason, note) on public.reports to authenticated;
 -- items e tag si creano SOLO tramite la funzione create_item (controlli duplicati inclusi)
 
 -- lettura pubblica
+drop policy if exists "countries_read" on public.countries;
+create policy "countries_read" on public.countries for select to anon, authenticated using (true);
 drop policy if exists "regions_read"   on public.regions;
 create policy "regions_read"   on public.regions   for select to anon, authenticated using (true);
 drop policy if exists "tags_read"      on public.tags;
@@ -234,7 +276,7 @@ with v as (
   select item_id, (score - 1)::numeric / (scale - 1) as n01 from public.votes
 )
 select
-  i.id, i.title, i.description, i.category, i.media_type,
+  i.id, i.country, i.title, i.description, i.category, i.media_type,
   i.image_path, i.youtube_id, i.youtube_start, i.created_at,
   coalesce((select array_agg(t.name order by t.name)
             from public.item_tags it join public.tags t on t.id = it.tag_id
@@ -314,14 +356,19 @@ grant select on public.item_cloud_by_region, public.region_voters to anon, authe
 -- API (funzioni chiamate dal sito)
 -- =====================================================================
 
--- Prossime proposte da votare: non tue, non ancora votate
-create or replace function public.next_items(n int default 10)
+-- Le versioni precedenti (senza paese) vanno tolte, sennò restano due funzioni omonime
+drop function if exists public.next_items(int);
+drop function if exists public.find_similar(text, text[], text, bigint, text);
+drop function if exists public.create_item(text, text, text, text, text, text, bigint, text, int, text[]);
+
+-- Prossime proposte da votare nel paese scelto: non tue, non ancora votate
+create or replace function public.next_items(n int default 10, p_country text default 'IT')
 returns setof public.item_stats
 language sql stable security invoker set search_path = ''
 as $$
   select s.* from public.item_stats s
   join public.items i on i.id = s.id
-  where i.country = 'IT'
+  where i.country = p_country
     and i.created_by is distinct from auth.uid()
     and not exists (select 1 from public.votes v
                     where v.item_id = s.id and v.voter_id = auth.uid())
@@ -335,7 +382,7 @@ $$;
 create or replace function public.find_similar(
   p_title text default null, p_tags text[] default '{}',
   p_image_sha256 text default null, p_image_phash bigint default null,
-  p_youtube_id text default null)
+  p_youtube_id text default null, p_country text default 'IT')
 returns table (id bigint, title text, media_type text, image_path text,
                youtube_id text, match text, score numeric)
 language sql stable security invoker set search_path = ''
@@ -353,7 +400,7 @@ as $$
       (select count(*) from public.item_tags it join public.tags tg on tg.id = it.tag_id
        where it.item_id = i.id and tg.slug = any(q.tags))::int as shared_tags
     from public.items i, q
-    where i.approved and i.duplicate_of is null
+    where i.approved and i.duplicate_of is null and i.country = p_country
   )
   select c.id, c.title, c.media_type, c.image_path, c.youtube_id,
     case when c.youtube_id = p_youtube_id or c.image_sha256 = p_image_sha256 then 'exact'
@@ -379,7 +426,7 @@ create or replace function public.create_item(
   p_description text default null,
   p_image_path text default null, p_image_sha256 text default null, p_image_phash bigint default null,
   p_youtube_id text default null, p_youtube_start int default null,
-  p_tags text[] default '{}')
+  p_tags text[] default '{}', p_country text default 'IT')
 returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
@@ -394,6 +441,9 @@ begin
   if uid is null then
     raise exception 'Non autenticato' using errcode = '42501';
   end if;
+  if not exists (select 1 from public.countries c where c.code = p_country) then
+    raise exception 'Paese non disponibile' using errcode = '22023';
+  end if;
   if p_image_path is not null and p_image_path not like uid::text || '/%' then
     raise exception 'Percorso immagine non valido' using errcode = '42501';
   end if;
@@ -405,10 +455,11 @@ begin
   -- duplicati certi: stesso video, stesso file, stessa foto ritoccata
   select coalesce(i.duplicate_of, i.id) into dup
   from public.items i
-  where (p_youtube_id   is not null and i.youtube_id   = p_youtube_id)
-     or (p_image_sha256 is not null and i.image_sha256 = p_image_sha256)
-     or (p_image_phash  is not null and i.image_phash is not null
-         and i.approved and public.phash_distance(i.image_phash, p_image_phash) <= 6)
+  where i.country = p_country
+    and ((p_youtube_id   is not null and i.youtube_id   = p_youtube_id)
+      or (p_image_sha256 is not null and i.image_sha256 = p_image_sha256)
+      or (p_image_phash  is not null and i.image_phash is not null
+          and i.approved and public.phash_distance(i.image_phash, p_image_phash) <= 6))
   order by (i.youtube_id = p_youtube_id or i.image_sha256 = p_image_sha256) desc nulls last,
            i.created_at
   limit 1;
@@ -419,10 +470,10 @@ begin
 
   insert into public.items (title, description, category, media_type,
                             image_path, image_sha256, image_phash,
-                            youtube_id, youtube_start, created_by)
+                            youtube_id, youtube_start, created_by, country)
   values (btrim(p_title), nullif(btrim(p_description), ''), p_category, p_media_type,
           p_image_path, p_image_sha256, p_image_phash,
-          p_youtube_id, p_youtube_start, uid)
+          p_youtube_id, p_youtube_start, uid, p_country)
   returning id into new_id;
 
   foreach t in array coalesce(p_tags, '{}') loop
@@ -466,14 +517,14 @@ begin
   update public.items set duplicate_of = p_original where duplicate_of = p_duplicate;
 end $$;
 
-revoke execute on function public.next_items(int) from public, anon;
-revoke execute on function public.find_similar(text, text[], text, bigint, text) from public, anon;
-revoke execute on function public.create_item(text, text, text, text, text, text, bigint, text, int, text[]) from public, anon;
+revoke execute on function public.next_items(int, text) from public, anon;
+revoke execute on function public.find_similar(text, text[], text, bigint, text, text) from public, anon;
+revoke execute on function public.create_item(text, text, text, text, text, text, bigint, text, int, text[], text) from public, anon;
 revoke execute on function public.merge_items(bigint, bigint) from public, anon, authenticated;
 revoke execute on function public.auto_hide_reported() from public, anon, authenticated;
-grant  execute on function public.next_items(int) to authenticated;
-grant  execute on function public.find_similar(text, text[], text, bigint, text) to authenticated;
-grant  execute on function public.create_item(text, text, text, text, text, text, bigint, text, int, text[]) to authenticated;
+grant  execute on function public.next_items(int, text) to authenticated;
+grant  execute on function public.find_similar(text, text[], text, bigint, text, text) to authenticated;
+grant  execute on function public.create_item(text, text, text, text, text, text, bigint, text, int, text[], text) to authenticated;
 
 -- =====================================================================
 -- Storage immagini

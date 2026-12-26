@@ -1,14 +1,13 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_KEY, TURNSTILE_SITE_KEY } from './config.js';
+import { country, t, tn, tNodes, fmt1, tagLabel } from './i18n.js';
 
 // ===================================================================
 // Utilità
 // ===================================================================
 const $ = (id) => document.getElementById(id);
-const CAT_LABEL = {
-  meme: 'Meme', personaggio: 'Personaggio', evento: 'Evento', tv: 'Programma TV',
-  musica: 'Musica', sport: 'Sport', altro: 'Altro',
-};
+const C = country.code;                       // paese del gioco: 'IT', 'GR'…
+const catLabel = (c) => t(`cat_${c}`);
 const PROFILE_PROMPT_AT = [5, 25];   // dopo quanti voti chiedere il profilo
 const MAX_TAGS = 5;
 
@@ -37,8 +36,9 @@ const debounce = (fn, ms) => {
   return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
 };
 
-const slugify = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '')
-  .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+// come public.slugify nel database: latino e greco, senza accenti, ς -> σ
+const slugify = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase().replace(/ς/g, 'σ').replace(/[^a-z0-9α-ω]+/g, '-').replace(/^-+|-+$/g, '');
 
 // ===================================================================
 // Supabase + utente anonimo
@@ -83,10 +83,10 @@ async function getCaptchaToken() {
     window.turnstile.render(box, {
       sitekey: TURNSTILE_SITE_KEY,
       appearance: 'interaction-only',
-      language: 'it',
+      language: 'auto',
       callback: (token) => { box.replaceChildren(); resolve(token); },
-      'error-callback': () => reject(new Error('Verifica anti-bot non riuscita: ricarica la pagina.')),
-      'timeout-callback': () => reject(new Error('Verifica anti-bot scaduta: ricarica la pagina.')),
+      'error-callback': () => reject(Object.assign(new Error(t('captchaFail')), { captcha: true })),
+      'timeout-callback': () => reject(Object.assign(new Error(t('captchaTimeout')), { captcha: true })),
     });
   });
 }
@@ -146,6 +146,9 @@ function startBackground() {
   const ctx = c.getContext('2d');
   const CELL = 8;
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+  // colore dei pixel accesi dal tema del paese (--bg-px in style.css)
+  const PX = (getComputedStyle(document.documentElement).getPropertyValue('--bg-px').trim() || '14 52 30')
+    .split(/\s+/).map(Number);
   let W, H, img;
   const resize = () => {
     W = Math.max(1, Math.ceil(c.clientWidth / CELL));
@@ -164,7 +167,7 @@ function startBackground() {
           + 0.12 * Math.cos((x - y) * 0.13 - s * 1.3);
         const on = v * 0.55 > BAYER[(y & 3) * 4 + (x & 3)] + 0.12;
         const i = (y * W + x) * 4;
-        d[i] = on ? 14 : 0; d[i + 1] = on ? 52 : 0; d[i + 2] = on ? 30 : 0;
+        d[i] = on ? PX[0] : 0; d[i + 1] = on ? PX[1] : 0; d[i + 2] = on ? PX[2] : 0;
         d[i + 3] = 255;
       }
     }
@@ -278,11 +281,11 @@ function renderCard(it) {
   $('empty').hidden = !!it;
   if (!it) return;
   renderMedia($('card-media'), it);
-  $('card-cat').textContent = CAT_LABEL[it.category] || it.category;
+  $('card-cat').textContent = catLabel(it.category);
   $('card-title').textContent = it.title;
   $('card-desc').textContent = it.description || '';
   $('card-desc').hidden = !it.description;
-  $('card-tags').replaceChildren(...(it.tags || []).map((t) => el('span', { class: 'tag' }, `#${t}`)));
+  $('card-tags').replaceChildren(...(it.tags || []).map((g) => el('span', { class: 'tag' }, `#${tagLabel(g)}`)));
   $('scores').hidden = false;
   $('scores').querySelectorAll('button').forEach((b) => {
     b.disabled = false;
@@ -290,8 +293,7 @@ function renderCard(it) {
   });
   $('prev-vote').hidden = !it.myScore;
   if (it.myScore) {
-    $('prev-vote').replaceChildren('Avevi votato ', el('b', {}, String(it.myScore)),
-      '. Hai cambiato idea? Il nuovo voto sostituisce il vecchio.');
+    $('prev-vote').replaceChildren(...tNodes('prevVote', { b: el('b', {}, String(it.myScore)) }));
   }
   $('result').hidden = true;
 }
@@ -306,7 +308,7 @@ async function revoteBatch(n = 10) {
   const myScore = new Map(mine.map((v) => [v.item_id, v.score]));
   const ids = shuffle(mine.map((v) => v.item_id).filter((id) => id !== current?.id)).slice(0, n);
   if (!ids.length) return [];
-  const { data, error: e2 } = await sb.from('item_stats').select('*').in('id', ids);
+  const { data, error: e2 } = await sb.from('item_stats').select('*').in('id', ids).eq('country', C);
   if (e2) throw e2;
   const byId = new Map(data.map((d) => [d.id, d]));
   return ids.filter((id) => byId.has(id)).map((id) => ({ ...byId.get(id), myScore: myScore.get(id) }));
@@ -315,7 +317,7 @@ async function revoteBatch(n = 10) {
 async function nextCard() {
   try {
     if (!queue.length) {
-      const { data, error } = await sb.rpc('next_items', { n: 10 });
+      const { data, error } = await sb.rpc('next_items', { n: 10, p_country: C });
       if (error) throw error;
       queue = data.filter((i) => i.id !== current?.id);
       if (!queue.length) queue = await revoteBatch(); // gioco infinito
@@ -324,14 +326,14 @@ async function nextCard() {
     if (queue[0]?.media_type === 'image') new Image().src = thumbOf(queue[0]); // precarica
   } catch (e) {
     console.error(e);
-    setStatus('Errore nel caricamento. Riprova tra poco.', 'error');
+    setStatus(t('loadError'), 'error');
   }
 }
 
 // Apre una proposta specifica (es. "esiste già → votala")
 async function openItem(id) {
   const { data, error } = await sb.from('item_stats').select('*').eq('id', id).maybeSingle();
-  if (error || !data) { setStatus('Proposta non disponibile.', 'error'); return; }
+  if (error || !data) { setStatus(t('itemUnavailable'), 'error'); return; }
   const { data: mine } = await sb.from('votes').select('score').eq('item_id', id).maybeSingle();
   queue = queue.filter((i) => i.id !== id);
   showTab('vota');
@@ -347,13 +349,13 @@ async function showResult(id, changedFrom = null) {
   if (s) {
     const pct = s.pct_known ?? 0;
     const changed = changedFrom == null ? ''
-      : changedFrom === current.myScore ? 'Voto confermato. '
-      : `Voto cambiato da ${changedFrom} a ${current.myScore}. `;
+      : changedFrom === current.myScore ? t('voteConfirmed')
+      : t('voteChanged', { a: changedFrom, b: current.myScore });
     $('result-text').textContent = changed +
-      `Lo conosce il ${pct}% di chi ha votato · media ${Number(s.avg_10).toFixed(1)}/10 su ${s.votes} vot${s.votes === 1 ? 'o' : 'i'}`;
+      t('result', { pct, avg: fmt1(s.avg_10), votes: tn('votesIn', s.votes) });
     $('result-bar').style.width = `${pct}%`;
   } else {
-    $('result-text').textContent = 'Voto registrato!';
+    $('result-text').textContent = t('voteSaved');
     $('result-bar').style.width = '0';
   }
   $('next').focus();
@@ -373,7 +375,7 @@ $('scores').addEventListener('click', async (e) => {
   }
   if (error) {
     console.error(error);
-    setStatus('Voto non salvato, riprova.', 'error');
+    setStatus(t('voteFailed'), 'error');
     buttons.forEach((b) => { b.disabled = false; });
     return;
   }
@@ -398,10 +400,10 @@ $('report-dlg').addEventListener('close', async () => {
   const note = $('report-note').value.trim() || null;
   const { error } = await sb.from('reports').insert({ item_id: current.id, reason, note });
   if (error && error.code !== '23505') {
-    setStatus('Segnalazione non inviata, riprova.', 'error');
+    setStatus(t('reportFailed'), 'error');
     return;
   }
-  setStatus('Grazie, la controlleremo.', 'ok');
+  setStatus(t('reportThanks'), 'ok');
   nextCard();
 });
 
@@ -409,18 +411,32 @@ $('report-dlg').addEventListener('close', async () => {
 // PROFILO (facoltativo)
 // ===================================================================
 let regionsLoaded = false;
+
+// Regioni del paese, in ordine alfabetico, con "vivo all'estero" in fondo
+let regionsCache = null;
+async function countryRegions() {
+  if (!regionsCache) {
+    const { data } = await sb.from('regions').select('code, name').eq('country', C).order('name');
+    const rows = data || [];
+    const abroad = (r) => r.code.endsWith('99');
+    regionsCache = [...rows.filter((r) => !abroad(r)), ...rows.filter(abroad)];
+  }
+  return regionsCache;
+}
+
 async function openProfile() {
   if (!regionsLoaded) {
     const thisYear = new Date().getFullYear();
     for (let y = thisYear - 10; y >= 1920; y--) $('p-year').append(el('option', { value: y }, String(y)));
-    const { data } = await sb.from('regions').select('code, name').order('name');
-    const estero = (data || []).filter((r) => r.code === '99');
-    for (const r of [...(data || []).filter((r) => r.code !== '99'), ...estero]) {
-      $('p-region').append(el('option', { value: r.code }, r.name));
-    }
+    for (const r of await countryRegions()) $('p-region').append(el('option', { value: r.code }, r.name));
     regionsLoaded = true;
   }
   const { data: p } = await sb.from('profiles').select('birth_year, region_code, gender').maybeSingle();
+  // regione salvata giocando in un altro paese: la mostro, così salvando non si perde
+  if (p?.region_code && ![...$('p-region').options].some((o) => o.value === p.region_code)) {
+    const { data: r } = await sb.from('regions').select('code, name').eq('code', p.region_code).maybeSingle();
+    if (r) $('p-region').append(el('option', { value: r.code }, r.name));
+  }
   $('p-year').value = p?.birth_year ?? '';
   $('p-region').value = p?.region_code ?? '';
   $('p-gender').value = p?.gender ?? '';
@@ -439,9 +455,9 @@ $('profile-dlg').addEventListener('close', async () => {
     // niente updated_at: il database non lo accetta in creazione (permessi per colonna)
   };
   const { error } = await sb.from('profiles').upsert(row, { onConflict: 'user_id' });
-  if (error) { console.error(error); setStatus('Profilo non salvato.', 'error'); return; }
+  if (error) { console.error(error); setStatus(t('profileFailed'), 'error'); return; }
   hasProfile = true;
-  setStatus('Grazie! Profilo salvato.', 'ok');
+  setStatus(t('profileSaved'), 'ok');
 });
 
 // ===================================================================
@@ -469,7 +485,7 @@ $('file').addEventListener('change', async () => {
     [draft.sha, draft.phash] = await Promise.all([sha256Hex(f), dHash(f)]);
   } catch (e) {
     console.error(e);
-    setStatus('Formato immagine non supportato.', 'error');
+    setStatus(t('badImage'), 'error');
   }
   checkSimilar();
 });
@@ -487,21 +503,21 @@ $('title').addEventListener('input', debounce(() => checkSimilar(), 400));
 function renderTags() {
   const box = $('tag-input');
   box.querySelectorAll('.tag').forEach((n) => n.remove());
-  draft.tags.forEach((t, i) => {
-    box.insertBefore(el('span', { class: 'tag' }, `#${t} `,
-      el('button', { type: 'button', ariaLabel: `Rimuovi ${t}`, onclick: () => { draft.tags.splice(i, 1); renderTags(); checkSimilar(); } }, '×')),
+  draft.tags.forEach((g, i) => {
+    box.insertBefore(el('span', { class: 'tag' }, `#${g} `,
+      el('button', { type: 'button', ariaLabel: t('tagRemove', { t: g }), onclick: () => { draft.tags.splice(i, 1); renderTags(); checkSimilar(); } }, '×')),
     $('tag-text'));
   });
   $('tag-text').disabled = draft.tags.length >= MAX_TAGS;
-  $('tag-text').placeholder = draft.tags.length >= MAX_TAGS ? 'Massimo 5 tag' : 'es. anni 90, cinema';
+  $('tag-text').placeholder = draft.tags.length >= MAX_TAGS ? t('tagMax') : t('tagPlaceholder');
 }
 
 function addTag(raw) {
-  const t = raw.trim().replace(/^#/, '').slice(0, 30);
-  if (slugify(t).length < 2) return;
-  if (draft.tags.some((x) => slugify(x) === slugify(t))) return;
+  const g = raw.trim().replace(/^#/, '').slice(0, 30);
+  if (slugify(g).length < 2) return;
+  if (draft.tags.some((x) => slugify(x) === slugify(g))) return;
   if (draft.tags.length >= MAX_TAGS) return;
-  draft.tags.push(t);
+  draft.tags.push(g);
   renderTags();
   checkSimilar();
 }
@@ -527,7 +543,7 @@ $('tag-text').addEventListener('input', debounce(async () => {
   const s = slugify($('tag-text').value);
   if (s.length < 2) return;
   const { data } = await sb.from('tags').select('name').like('slug', `${s}%`).limit(8);
-  $('tag-suggest').replaceChildren(...(data || []).map((t) => el('option', { value: t.name })));
+  $('tag-suggest').replaceChildren(...(data || []).map((g) => el('option', { value: tagLabel(g.name) })));
 }, 250));
 
 // --- Ricerca duplicati mentre compili ---
@@ -539,6 +555,7 @@ const checkSimilar = debounce(async () => {
     p_image_sha256: draft.type === 'image' ? draft.sha : null,
     p_image_phash: draft.type === 'image' ? draft.phash : null,
     p_youtube_id: draft.type === 'youtube' ? draft.yt?.id ?? null : null,
+    p_country: C,
   };
   if (!params.p_title && !params.p_image_sha256 && !params.p_youtube_id && !draft.tags.length) {
     renderSimilar([]);
@@ -557,12 +574,12 @@ function renderSimilar(list) {
   box.hidden = !list.length;
   if (!list.length) { box.replaceChildren(); return; }
   const head = blockingDuplicate
-    ? el('p', { class: 'sim-head block' }, 'È già in gioco! Non puoi riproporlo, ma puoi votarlo:')
-    : el('p', { class: 'sim-head' }, 'Forse esiste già? Se è uno di questi, votalo invece di riproporlo:');
+    ? el('p', { class: 'sim-head block' }, t('dupBlock'))
+    : el('p', { class: 'sim-head' }, t('dupMaybe'));
   const items = (blockingDuplicate ? [blockingDuplicate] : list).map((s) => el('li', {},
     el('img', { src: thumbOf(s), alt: '' }),
     el('span', {}, s.title),
-    el('button', { type: 'button', class: 'secondary', onclick: () => openItem(s.id) }, 'Vota →')));
+    el('button', { type: 'button', class: 'secondary', onclick: () => openItem(s.id) }, t('voteIt'))));
   box.replaceChildren(head, el('ul', {}, ...items));
 }
 
@@ -572,13 +589,13 @@ $('form').addEventListener('submit', async (e) => {
   const title = $('title').value.trim();
   if ($('tag-text').value.trim()) { addTag($('tag-text').value); $('tag-text').value = ''; }
 
-  if (draft.type === 'image' && !draft.file) return setStatus('Scegli una foto.', 'error');
-  if (draft.type === 'youtube' && !draft.yt) return setStatus('Link YouTube non valido.', 'error');
-  if (title.length < 2) return setStatus('Scrivi cos\'è (almeno 2 caratteri).', 'error');
+  if (draft.type === 'image' && !draft.file) return setStatus(t('needPhoto'), 'error');
+  if (draft.type === 'youtube' && !draft.yt) return setStatus(t('badYoutube'), 'error');
+  if (title.length < 2) return setStatus(t('needTitle'), 'error');
   if (blockingDuplicate) return;
 
   $('submit').disabled = true;
-  setStatus('Invio in corso…');
+  setStatus(t('sending'));
   let uploaded = null;
   try {
     const u = await ensureUser();
@@ -599,21 +616,25 @@ $('form').addEventListener('submit', async (e) => {
       p_youtube_id: draft.type === 'youtube' ? draft.yt.id : null,
       p_youtube_start: draft.type === 'youtube' ? draft.yt.start : null,
       p_tags: draft.tags,
+      p_country: C,
     });
     if (error) throw error;
     if (data.status === 'duplicate') {
       if (uploaded) await sb.storage.from('images').remove([uploaded]);
-      setStatus('Esiste già! Ti portiamo a votarlo.', 'info');
+      setStatus(t('existsGo'), 'info');
       openItem(data.id);
       return;
     }
     resetForm();
-    setStatus('Grazie! La tua proposta è in gioco.', 'ok');
+    setStatus(t('proposed'), 'ok');
   } catch (err) {
     console.error(err);
     if (uploaded) await sb.storage.from('images').remove([uploaded]);
-    const msg = err.code === '23505' ? 'Questo contenuto è già stato proposto.' : (err.message || 'errore sconosciuto');
-    setStatus('Invio fallito: ' + msg, 'error');
+    const msg = err.code === '23505' ? t('alreadyProposed')
+      : err.code === 'P0001' ? t('dailyLimit')
+      : C === 'IT' && err.message ? err.message   // i messaggi del database sono in italiano
+      : t('unknownError');
+    setStatus(t('sendFailed', { msg }), 'error');
   } finally {
     $('submit').disabled = !!blockingDuplicate;
   }
@@ -643,6 +664,7 @@ function loadBoard() { return boardMode === 'cloud' ? loadCloud() : loadList(); 
 async function loadList() {
   let q = sb.from('item_stats')
     .select('id, title, category, media_type, image_path, youtube_id, tags, votes, avg_10, pct_known, rank_score')
+    .eq('country', C)
     .gt('votes', 0)
     .order('rank_score', { ascending: false })
     .limit(50);
@@ -652,11 +674,11 @@ async function loadList() {
   const board = $('board');
   board.replaceChildren();
   $('tag-filter').hidden = !boardTag;
-  $('tag-filter').replaceChildren(`Tag: #${boardTag} `,
-    el('button', { class: 'link small', onclick: () => { boardTag = ''; loadBoard(); } }, 'rimuovi'));
-  if (error) { console.error(error); setStatus('Classifica non disponibile.', 'error'); return; }
+  $('tag-filter').replaceChildren(t('tagFilter', { t: tagLabel(boardTag) }),
+    el('button', { class: 'link small', onclick: () => { boardTag = ''; loadBoard(); } }, t('remove')));
+  if (error) { console.error(error); setStatus(t('boardFailed'), 'error'); return; }
   if (!data.length) {
-    board.append(el('li', { class: 'empty' }, 'Ancora nessun voto qui.'));
+    board.append(el('li', { class: 'empty' }, t('boardEmpty')));
     return;
   }
   for (const it of data) {
@@ -665,9 +687,9 @@ async function loadList() {
       el('img', { src: thumbOf(it), alt: '', loading: 'lazy' }),
       el('div', { class: 'info' },
         el('strong', {}, it.title),
-        el('small', {}, `${CAT_LABEL[it.category]} · ${Number(it.avg_10).toFixed(1)}/10 · ${it.votes} voti`),
-        el('div', { class: 'tags' }, ...(it.tags || []).slice(0, 3).map((t) =>
-          el('button', { class: 'tag', onclick: () => { boardTag = t; loadBoard(); } }, `#${t}`))),
+        el('small', {}, t('boardMeta', { cat: catLabel(it.category), avg: fmt1(it.avg_10), votes: tn('votesCount', it.votes) })),
+        el('div', { class: 'tags' }, ...(it.tags || []).slice(0, 3).map((g) =>
+          el('button', { class: 'tag', onclick: () => { boardTag = g; loadBoard(); } }, `#${tagLabel(g)}`))),
         el('div', { class: 'bar' }, el('div', { style: `width:${pct}%` }))),
       el('span', { class: 'pct' }, `${pct}%`)));
   }
@@ -688,8 +710,7 @@ let cloudRegionsLoaded = false;
 async function loadCloud() {
   const sel = $('cloud-region');
   if (!cloudRegionsLoaded) {
-    const { data } = await sb.from('regions').select('code, name').order('name');
-    for (const r of data || []) sel.append(el('option', { value: r.code }, r.name));
+    for (const r of await countryRegions()) sel.append(el('option', { value: r.code }, r.name));
     cloudRegionsLoaded = true;
   }
   const region = sel.value;
@@ -699,13 +720,11 @@ async function loadCloud() {
   try {
     if (!region) {
       const { data, error } = await sb.from('item_stats').select('id, title, votes, pct_known')
-        .gt('votes', 0).order('votes', { ascending: false }).limit(80);
+        .eq('country', C).gt('votes', 0).order('votes', { ascending: false }).limit(80);
       if (error) throw error;
       words = data.map((d) => ({ id: d.id, title: d.title, votes: d.votes,
         known: Math.round(((d.pct_known ?? 0) * d.votes) / 100) }));
-      note.replaceChildren(words.length
-        ? `${words.length} proposte votate in tutta Italia.`
-        : 'Ancora nessun voto: inizia tu!');
+      note.replaceChildren(words.length ? tn('cloudCountry', words.length) : t('cloudEmpty'));
     } else {
       const [cloud, rv] = await Promise.all([
         sb.from('item_cloud_by_region').select('item_id, title, votes, known')
@@ -715,17 +734,14 @@ async function loadCloud() {
       if (cloud.error) throw cloud.error;
       words = cloud.data.map((d) => ({ id: d.item_id, title: d.title, votes: d.votes, known: d.known }));
       const voters = rv.data?.voters ?? 0;
-      const who = `${voters} person${voters === 1 ? 'a' : 'e'}`;
-      note.replaceChildren(words.length
-        ? `${regionName}: hanno votato ${who} con questa regione nel profilo.`
-        : `${regionName}: finora ${who} con questa regione nel profilo. ` +
-          'Una proposta compare qui quando almeno 5 di loro l\'hanno votata. ',
+      const who = tn('people', voters);
+      note.replaceChildren(t(words.length ? 'cloudRegion' : 'cloudRegionWait', { region: regionName, who }),
         !words.length && !hasProfile
-          ? el('button', { class: 'link', onclick: openProfile }, 'Indica la tua regione') : null);
+          ? el('button', { class: 'link', onclick: openProfile }, t('setRegion')) : null);
     }
   } catch (e) {
     console.error(e);
-    note.replaceChildren('Word cloud non disponibile per ora. Riprova tra poco.');
+    note.replaceChildren(t('cloudFailed'));
     words = [];
   }
   cloudWords = words;
@@ -751,12 +767,12 @@ function renderCloud() {
   const placed = [];
   const PAD = 6;
   items.forEach((it, idx) => {
-    const t = wMax > wMin ? (it.weight - wMin) / (wMax - wMin) : 1;
-    let f = Math.round(fMin + (fMax - fMin) * t ** 1.6); // più contrasto tra grandi e piccole
+    const k = wMax > wMin ? (it.weight - wMin) / (wMax - wMin) : 1;
+    let f = Math.round(fMin + (fMax - fMin) * k ** 1.6); // più contrasto tra grandi e piccole
     const tier = it.pct >= 0.7 ? 'w-hi' : it.pct >= 0.4 ? 'w-mid' : 'w-lo';
     const b = el('button', {
       class: `cloud-word ${tier}`,
-      title: `${it.title}: lo conosce il ${Math.round(it.pct * 100)}% su ${it.votes} vot${it.votes === 1 ? 'o' : 'i'}`,
+      title: t('wordTitle', { title: it.title, pct: Math.round(it.pct * 100), votes: tn('votesIn', it.votes) }),
       onclick: () => openItem(it.id),
     }, it.title);
     b.style.fontSize = `${f}px`;
@@ -810,5 +826,5 @@ try {
   await nextCard();
 } catch (e) {
   console.error(e);
-  setStatus(e.message?.includes('anti-bot') ? e.message : 'Impossibile collegarsi. Riprova tra poco.', 'error');
+  setStatus(e.captcha ? e.message : t('connectFailed'), 'error');
 }

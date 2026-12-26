@@ -8,6 +8,7 @@ e gli altri votano quanto lo conoscevano. Voto dopo voto viene fuori la classifi
 della cultura pop condivisa del Paese.
 
 👉 **Gioca qui: https://zazzooo.github.io/lo-conosci/**
+🇬🇷 **Versione greca (prova): https://zazzooo.github.io/lo-conosci/gr/** — *Το ξέρεις;*
 
 ---
 
@@ -21,9 +22,28 @@ della cultura pop condivisa del Paese.
 | ❔ **Perché** | Il motivo del progetto: cosa ci tiene insieme in una società divisa in bolle. |
 | 🪙 **Profilo** | Facoltativo e anonimo: anno di nascita, regione, genere. Serve a scoprire *chi* conosce *cosa* (es. "i meme del 2010 li conoscono solo gli under 30"). |
 
+La bandierina nell'insegna cambia paese: ogni paese ha le sue proposte, la sua classifica,
+le sue regioni, la sua lingua e i suoi colori (tricolore per l'Italia, blu e bianco per la Grecia).
+
 Non serve registrarsi: ogni browser riceve in automatico un'identità anonima,
 così ognuno conta una volta sola per proposta. Il gioco è infinito: finite le novità,
 ti ripropone quelle già votate e puoi **cambiare idea** (il nuovo voto sostituisce il vecchio).
+
+## Paesi
+
+Un solo sito e un solo database: il paese è un dato, non una copia del sistema.
+
+| Cosa | Dove |
+|---|---|
+| Testi, mappa pixel dell'insegna | `countries/<xx>.js` (l'italiano è il riferimento completo) |
+| Elenco dei paesi | `countries/index.js` + la lista nello script in `<head>` di `index.html` |
+| Colori e font | blocco `html[data-country="XX"]` in `style.css` |
+| Paese e regioni | tabelle `countries` e `regions` in `supabase/schema.sql` |
+| Link breve | cartella `<xx>/` che rimanda a `?c=<xx>` |
+
+Il paese si sceglie così: `?c=gr` nell'indirizzo, altrimenti l'ultima scelta salvata nel browser,
+altrimenti la lingua del browser (greco → Grecia), altrimenti l'Italia.
+I doppioni sono bloccati dentro lo stesso paese: lo stesso video può essere in gioco in Italia e in Grecia.
 
 ## Com'è fatto
 
@@ -35,12 +55,13 @@ ti ripropone quelle già votate e puoi **cambiare idea** (il nuovo voto sostitui
    ├─ Auth anonima   → un ID per browser, senza login
    ├─ Storage        → bucket "images" (foto ridotte a ~1024px, max 2 MB)
    └─ Postgres
-        ├─ items       le proposte (foto o video YouTube, descrizione, categoria)
+        ├─ countries   i paesi in gioco (IT, GR)
+        ├─ items       le proposte (foto o video YouTube, descrizione, categoria, paese)
         ├─ tags / item_tags   tag liberi, normalizzati ("Anni '90" = "anni-90")
         ├─ votes       voto 1–5 + scala usata (aggregato su 1–10)
         ├─ profiles    dati demografici facoltativi
         ├─ reports     segnalazioni
-        └─ regions     le 20 regioni (codici ISTAT)
+        └─ regions     regioni per paese (ISTAT per l'Italia, ISO 3166-2 per gli altri)
 ```
 
 La chiave in `config.js` è **pubblica per design**: tutta la sicurezza sta nelle regole
@@ -94,6 +115,9 @@ nascoste automaticamente, in attesa di revisione.
 index.html            il cabinato: insegna, schermo, pulsantiera
 style.css             tema arcade (fuori tricolore, dentro pixel bianco e nero)
 app.js                logica: voto, proposte, duplicati, classifica, profilo
+i18n.js               paese e lingua: testi, mappa pixel, scelta del paese
+countries/            un file per paese (testi, mappa) + elenco dei paesi
+gr/, it/              link brevi ai paesi
 config.js             URL e chiave pubblica di Supabase
 supabase/schema.sql   tabelle, regole di sicurezza, viste, funzioni
 ```
@@ -135,7 +159,8 @@ order by i.title, s.pct_known desc;
 - [ ] Attivare il captcha invisibile (Cloudflare Turnstile): codice pronto, servono la site key in `config.js` e la secret key su Supabase
 - [x] Word cloud di ciò che conoscono gli italiani, anche regione per regione
 - [ ] Pagina statistiche per regione ed età
-- [ ] Altri paesi oltre all'Italia (la colonna `country` è già pronta)
+- [x] Secondo paese di prova: Grecia (testi da far rileggere a una persona madrelingua)
+- [ ] Altri paesi; riconoscimento automatico del paese dalla rete (Cloudflare) invece che dalla lingua del browser
 - [ ] Riconoscimento dello stesso soggetto in foto diverse (embedding + `pgvector`)
 
 ## Crediti
